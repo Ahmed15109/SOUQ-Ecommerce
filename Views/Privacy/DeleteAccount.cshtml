@@ -1,0 +1,9 @@
+@{ ViewData["Title"] = "حذف الحساب"; }
+<h1 class="h3">حذف الحساب</h1>
+<p>سيتم إغلاق الدخول وحذف بياناتك الشخصية والعناوين والمستندات الخاصة. يحتفظ النظام بالحد الأدنى من بصمة الطالب وسجل استخدام الخصم والمعاملات بصورة مستعارة الهوية لمنع إعادة ضبط الاستخدامات. يلزم إنهاء الطلبات والاستردادات النشطة أولًا.</p>
+<form method="post" class="card card-body">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <label for="password">كلمة المرور الحالية</label><input id="password" name="password" type="password" class="form-control mb-3" autocomplete="current-password" required />
+    <label for="confirmation">اكتب: حذف حسابي</label><input id="confirmation" name="confirmation" class="form-control mb-3" required autocomplete="off" />
+    <button class="btn btn-danger">حذف بيانات الحساب وإغلاق الدخول</button>
+</form>

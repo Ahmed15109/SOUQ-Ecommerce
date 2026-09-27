@@ -4,6 +4,7 @@ using EcommerceApp.Models;
 using EcommerceApp.Data;
 using EcommerceApp.Extensions;
 using EcommerceApp.Services;
+using EcommerceApp.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,21 +14,24 @@ namespace EcommerceApp.Controllers
     {
         private readonly AppDbContext _context;
         private readonly IFavoritesService _favoritesService;
+        private readonly CatalogCacheService _catalog;
 
-        public ProductsController(AppDbContext context, IFavoritesService favoritesService)
+        public ProductsController(AppDbContext context, IFavoritesService favoritesService, CatalogCacheService catalog)
         {
             _context = context;
             _favoritesService = favoritesService;
+            _catalog = catalog;
         }
 
         public async Task<IActionResult> Index(int? categoryId, string? search, int page = 1, int pageSize = 12)
         {
             var categoryName = "كل المنتجات";
             var productsQuery = _context.Products.AsNoTracking().AsQueryable();
+            var categories = await _catalog.GetCategoriesAsync(HttpContext.RequestAborted);
 
             if (categoryId.HasValue)
             {
-                var category = await _context.Categories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == categoryId.Value);
+                var category = categories.FirstOrDefault(c => c.Id == categoryId.Value);
                 if (category == null)
                 {
                     return NotFound();
@@ -52,9 +56,22 @@ namespace EcommerceApp.Controllers
             ViewData["CategoryName"] = categoryName;
             ViewData["CategoryId"] = categoryId;
             ViewData["Search"] = search;
+            ViewData["Categories"] = categories;
+            ViewData["CategoryNames"] = categories.ToDictionary(category => category.Id, category => category.Name);
 
             var pagedProducts = await productsQuery
                 .OrderBy(p => p.Id)
+                .Select(product => new Product
+                {
+                    Id = product.Id,
+                    Name = product.Name,
+                    ImageUrl = product.ImageUrl,
+                    CategoryId = product.CategoryId,
+                    Price = product.Price,
+                    SellingMode = product.SellingMode,
+                    PricePerKg = product.PricePerKg,
+                    MinKg = product.MinKg
+                })
                 .ToPagedListAsync(page, pageSize, defaultPageSize: 12, maxPageSize: 60);
 
             var favoriteIds = (await _favoritesService.GetFavoriteProductIdsAsync(User, HttpContext.Session)).ToHashSet();

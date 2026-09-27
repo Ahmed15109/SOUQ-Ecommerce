@@ -2,6 +2,9 @@
 
 @{
     ViewData["Title"] = "إدارة المنتجات";
+    var canAdd = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.AddProducts)).Succeeded;
+    var canEdit = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.EditProducts)).Succeeded;
+    var canDelete = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.DeleteProducts)).Succeeded;
 }
 
 <div class="container mt-4">
@@ -14,7 +17,10 @@
                     <option value="">كل الأقسام</option>
                 </select>
             </form>
-            <a asp-action="Create" class="btn btn-primary text-nowrap"><i class="bi bi-plus-lg me-1"></i>منتج جديد</a>
+            @if (canAdd)
+            {
+                <a asp-action="Create" class="btn btn-primary text-nowrap"><i class="bi bi-plus-lg me-1"></i>منتج جديد</a>
+            }
         </div>
     </div>
 
@@ -55,8 +61,14 @@
                                 </td>
                                 <td class="align-middle text-end">
                                     <div class="btn-group btn-group-sm">
-                                        <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-outline-secondary" title="تعديل"><i class="bi bi-pencil"></i></a>
-                                        <a asp-action="Delete" asp-route-id="@item.Id" class="btn btn-outline-danger" title="حذف"><i class="bi bi-trash"></i></a>
+                                        @if (canEdit)
+                                        {
+                                            <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-outline-secondary" title="تعديل"><i class="bi bi-pencil"></i></a>
+                                        }
+                                        @if (canDelete)
+                                        {
+                                            <a asp-action="Delete" asp-route-id="@item.Id" class="btn btn-outline-danger" title="حذف"><i class="bi bi-trash"></i></a>
+                                        }
                                     </div>
                                 </td>
                             </tr>

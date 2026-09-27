@@ -1,6 +1,11 @@
 using EcommerceApp.Data;
+using EcommerceApp.Authorization;
 using EcommerceApp.Helpers;
+using EcommerceApp.Extensions;
 using EcommerceApp.Models;
+using EcommerceApp.Services;
+using EcommerceApp.ViewModels;
+using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -8,32 +13,34 @@ using Microsoft.EntityFrameworkCore;
 namespace EcommerceApp.Areas.Admin.Controllers
 {
     [Area("Admin")]
-    [Authorize(Roles = AppRoles.AdminOrSuperAdmin)]
+    [Authorize(Policy = AppPermissions.ManageCategories)]
     public class CategoriesController : Controller
     {
         private readonly AppDbContext _context;
+        private readonly CatalogCacheService? _catalogCache;
 
-        public CategoriesController(AppDbContext context)
+        public CategoriesController(AppDbContext context, CatalogCacheService? catalogCache = null)
         {
             _context = context;
+            _catalogCache = catalogCache;
         }
 
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(int page = 1, int pageSize = 30)
         {
             var categories = await _context.Categories
                 .AsNoTracking()
                 .OrderBy(category => category.Id)
-                .ToListAsync();
-
-            ViewBag.ProductCounts = await _context.Products
-                .AsNoTracking()
-                .GroupBy(product => product.CategoryId)
-                .ToDictionaryAsync(group => group.Key, group => group.Count());
+                .Select(category => new CategorySummaryViewModel
+                {
+                    Id = category.Id, Name = category.Name, ProductCount = category.Products.Count
+                })
+                .ToPagedListAsync(page, pageSize, defaultPageSize: 30, maxPageSize: 100,
+                    cancellationToken: HttpContext.RequestAborted);
 
             return View(categories);
         }
 
-        public async Task<IActionResult> Details(int? id)
+        public async Task<IActionResult> Details(int? id, int page = 1)
         {
             if (!id.HasValue)
             {
@@ -50,7 +57,8 @@ namespace EcommerceApp.Areas.Admin.Controllers
                 .AsNoTracking()
                 .Where(product => product.CategoryId == id)
                 .OrderBy(product => product.Name)
-                .ToListAsync();
+                .ThenBy(product => product.Id)
+                .ToPagedListAsync(page, 12);
 
             return View(category);
         }
@@ -77,6 +85,7 @@ namespace EcommerceApp.Areas.Admin.Controllers
             try
             {
                 await _context.SaveChangesAsync();
+                if (_catalogCache != null) await _catalogCache.InvalidateAsync(CancellationToken.None);
             }
             catch (DbUpdateException)
             {
@@ -147,6 +156,7 @@ namespace EcommerceApp.Areas.Admin.Controllers
             try
             {
                 await _context.SaveChangesAsync();
+                if (_catalogCache != null) await _catalogCache.InvalidateAsync(CancellationToken.None);
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -172,6 +182,7 @@ namespace EcommerceApp.Areas.Admin.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        [Authorize(Policy = AppPermissions.DeleteCategories)]
         public async Task<IActionResult> Delete(int? id)
         {
             if (!id.HasValue)
@@ -179,12 +190,18 @@ namespace EcommerceApp.Areas.Admin.Controllers
                 return NotFound();
             }
 
-            var category = await _context.Categories.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id);
+            var category = await _context.Categories.AsNoTracking()
+                .Where(item => item.Id == id)
+                .Select(item => new CategorySummaryViewModel
+                {
+                    Id = item.Id, Name = item.Name, ProductCount = item.Products.Count
+                }).SingleOrDefaultAsync();
             return category == null ? NotFound() : View(category);
         }
 
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = AppPermissions.DeleteCategories)]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
             var category = await _context.Categories.SingleOrDefaultAsync(item => item.Id == id);
@@ -193,20 +210,32 @@ namespace EcommerceApp.Areas.Admin.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
-            if (category.IsCore)
-            {
-                TempData["Error"] = "لا يمكن حذف قسم أساسي.";
-                return RedirectToAction(nameof(Index));
-            }
-
             if (await _context.Products.AnyAsync(product => product.CategoryId == id))
             {
-                TempData["Error"] = "لا يمكن حذف قسم يحتوي على منتجات.";
+                TempData["Error"] = "لا يمكن حذف القسم لأنه يحتوي على منتجات.";
                 return RedirectToAction(nameof(Index));
             }
 
             _context.Categories.Remove(category);
-            await _context.SaveChangesAsync();
+            try
+            {
+                // The existing restrictive FK is authoritative if a product is added after the check.
+                await _context.SaveChangesAsync();
+                if (_catalogCache != null) await _catalogCache.InvalidateAsync(CancellationToken.None);
+                TempData["Message"] = "تم حذف القسم بنجاح.";
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _context.Entry(category).State = EntityState.Detached;
+                TempData["Error"] = "تم تغيير القسم بواسطة مستخدم آخر. أعد تحميل القائمة وحاول مرة أخرى.";
+            }
+            catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 547 })
+            {
+                _context.Entry(category).State = EntityState.Detached;
+                TempData["Error"] = await _context.Products.AnyAsync(product => product.CategoryId == id)
+                    ? "لا يمكن حذف القسم لأنه يحتوي على منتجات."
+                    : "لا يمكن حذف القسم لوجود بيانات مرتبطة به.";
+            }
             return RedirectToAction(nameof(Index));
         }
     }

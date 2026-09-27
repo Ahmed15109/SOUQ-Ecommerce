@@ -14,6 +14,19 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: ${{ secrets.CI_SQL_SA_PASSWORD }}
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd="/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P '${{ secrets.CI_SQL_SA_PASSWORD }}' -C -Q 'SELECT 1'"
+          --health-interval=10s --health-timeout=5s --health-retries=15
+    env:
+      AL_BARAKA_TEST_SQL_MASTER: 'Server=localhost,1433;User Id=sa;Password=${{ secrets.CI_SQL_SA_PASSWORD }};Encrypt=true;TrustServerCertificate=true'
 
     steps:
       - name: Check out repository
@@ -42,3 +55,12 @@ jobs:
 
       - name: Publish application
         run: dotnet publish EcommerceApp.csproj --configuration Release --no-build --no-restore --output artifacts/publish
+
+      - name: Restore EF tools
+        run: dotnet tool restore
+
+      - name: Verify migration snapshot
+        env:
+          Database__ApplyMigrationsOnStartup: 'false'
+          Database__SeedIdentityOnStartup: 'false'
+        run: dotnet ef migrations has-pending-model-changes --configuration Release --no-build -- --environment Testing

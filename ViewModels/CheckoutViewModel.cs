@@ -1,17 +1,18 @@
 
 using System.ComponentModel.DataAnnotations;
 using EcommerceApp.Models;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace EcommerceApp.ViewModels
 {
     public class CheckoutViewModel
     {
-        [Required(ErrorMessage = "Full Name is required")]
+        [Required(ErrorMessage = "الاسم الكامل مطلوب.")]
         [MaxLength(100)]
         public string Name { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Phone Number is required")]
-        [RegularExpression(@"^01[0125]\d{8}$", ErrorMessage = "Invalid Egyptian phone number")]
+        [Required(ErrorMessage = "رقم الهاتف مطلوب.")]
+        [RegularExpression(@"^01[0125]\d{8}$", ErrorMessage = "رقم الهاتف المصري غير صحيح.")]
         public string Phone { get; set; } = string.Empty;
 
         [Required]
@@ -31,15 +32,21 @@ namespace EcommerceApp.ViewModels
         public string Building { get; set; } = string.Empty;
 
         [MaxLength(500)]
-        public string Notes { get; set; } = string.Empty;
+        public string? Notes { get; set; }
 
-        public List<EcommerceApp.Models.Address> UserAddresses { get; set; } = new();
+        [BindNever] public List<EcommerceApp.Models.Address> UserAddresses { get; set; } = new();
         public int? SelectedAddressId { get; set; }
 
-        public List<CartItem> CartItems { get; set; } = new();
+        [BindNever] public List<CartItem> CartItems { get; set; } = new();
         public decimal Subtotal => CartItems.Sum(x => x.Total);
-        public decimal DeliveryFee { get; set; }
-        public decimal GrandTotal => Subtotal + DeliveryFee;
+        [BindNever] public decimal DeliveryFee { get; set; }
+        [BindNever] public decimal DiscountTotal { get; set; }
+        [BindNever] public string PromotionLabel { get; set; } = "";
+        [MaxLength(40)] public string? CouponCode { get; set; }
+        [MaxLength(40)] public string? AppliedCouponCode { get; set; }
+        public decimal? ReviewedTotal { get; set; }
+        public int? ReviewedPromotionId { get; set; }
+        public decimal GrandTotal => Subtotal - DiscountTotal + DeliveryFee;
 
         [Required]
         [StringLength(64, MinimumLength = 32)]

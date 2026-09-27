@@ -1,0 +1,13 @@
+@model EcommerceApp.ViewModels.PagedResult<EcommerceApp.Models.StudentVerificationApplication>
+@{ ViewData["Title"] = "مراجعة الطلاب"; }
+<h1 class="h3">مراجعة الطلاب</h1>
+<div class="mb-3"><a asp-action="Index" asp-route-state="0">قيد المراجعة</a> · <a asp-action="Index" asp-route-state="1">مقبول</a> · <a asp-action="Index" asp-route-state="2">مرفوض</a></div>
+<div class="table-responsive"><table class="table"><thead><tr><th>الطلب</th><th>التاريخ</th><th>الحالة</th><th></th></tr></thead><tbody>
+@foreach (var item in Model.Items)
+{
+    <tr><td>#@item.Id</td><td>@item.SubmittedAtUtc.ToString("yyyy-MM-dd HH:mm")</td><td>@ArabicDisplay.Verification(item.State)</td><td><a asp-action="Details" asp-route-id="@item.Id">مراجعة</a></td></tr>
+}
+@if (Model.Items.Count == 0) { <tr><td colspan="4" class="empty-state">لا توجد طلبات بهذه الحالة.</td></tr> }
+</tbody></table></div>
+@if (Model.PageNumber > 1) { <a asp-action="Index" asp-route-page="@(Model.PageNumber - 1)" asp-route-state="@ViewData["State"]">السابق</a> }
+@if (Model.PageNumber < Model.TotalPages) { <a asp-action="Index" asp-route-page="@(Model.PageNumber + 1)" asp-route-state="@ViewData["State"]">التالي</a> }

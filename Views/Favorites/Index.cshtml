@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = "المفضلة";
 }
-<nav aria-label="breadcrumb">
+<nav aria-label="مسار التصفح">
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="/" class="text-decoration-none">الرئيسية</a></li>
         <li class="breadcrumb-item active" aria-current="page">المفضلة</li>
@@ -26,40 +26,10 @@
 }
 else
 {
-    <div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-4 footer-margin">
+    <div class="catalog-grid">
         @foreach (var product in Model)
         {
-            <div class="col">
-                <div class="card h-100 border-0 shadow-sm product-card">
-                    <div class="position-relative">
-                        <img src="@product.ImageUrl" class="card-img-top p-3 rounded-4" alt="@product.Name" style="object-fit: cover; height: 200px;">
-                        <button class="btn btn-light rounded-circle shadow-sm position-absolute top-0 end-0 m-3 p-2 favorite-btn text-danger" data-id="@product.Id">
-                            <i class="bi bi-heart-fill"></i>
-                        </button>
-                    </div>
-                    <div class="card-body pt-0">
-                        <h6 class="card-title fw-bold text-truncate">@product.Name</h6>
-                         <div class="d-flex justify-content-between align-items-center mt-3">
-                            <span class="fs-5 fw-bold text-primary">
-                                @((product.SellingMode == SellingMode.ByWeight ? product.PricePerKg : product.Price).ToString("N2")) ج.م
-                            </span>
-                            @if (product.SellingMode == SellingMode.ByWeight)
-                            {
-                                <a asp-controller="Products" asp-action="ConfigureWeight" asp-route-id="@product.Id"
-                                   class="btn btn-warning rounded-circle btn-sm p-2">
-                                    <i class="bi bi-basket"></i>
-                                </a>
-                            }
-                            else
-                            {
-                                <button class="btn btn-primary rounded-circle btn-sm p-2 add-to-cart-btn" data-id="@product.Id">
-                                    <i class="bi bi-plus-lg"></i>
-                                </button>
-                            }
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <div class="col"><partial name="_ProductCard" model="product" /></div>
         }
     </div>
 }

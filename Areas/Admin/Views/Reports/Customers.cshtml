@@ -1,0 +1,10 @@
+@model EcommerceApp.ViewModels.PagedResult<EcommerceApp.ViewModels.CustomerPerformance>
+@{ ViewData["Title"] = "العملاء"; }
+<header class="page-heading"><div><span class="eyebrow">العملاء والشراء</span><h1>العملاء</h1><p>إجماليات عمر الحساب · المبالغ بالجنيه المصري</p></div><a class="btn btn-outline-primary" asp-action="Index">التقارير والمبيعات</a></header>
+<p class="small text-muted mb-4">الإنفاق يشمل التوصيل ويخصم الاستردادات المكتملة. التاريخ غير المعروف لا يساوي تسجيلًا جديدًا.</p>
+<section class="surface"><div class="section-heading"><h2>العملاء (@Model.TotalCount)</h2><span class="text-muted small">30 عميلًا في الصفحة</span></div>
+<div class="table-responsive" role="region" aria-label="تقرير العملاء" tabindex="0"><table class="table mb-0"><thead><tr><th scope="col">العميل</th><th scope="col">التواصل</th><th scope="col">التسجيل</th><th scope="col">الطلبات / المكتملة</th><th scope="col">صافي الإنفاق</th><th scope="col">متوسط المنتجات قبل الاسترداد</th><th scope="col">آخر طلب</th><th scope="col">طالب</th><th scope="col">عروض مكتملة</th><th scope="col">الحالة</th></tr></thead><tbody>
+@foreach (var c in Model.Items) { <tr><th scope="row">@c.Name</th><td>@c.Email<br />@c.Phone</td><td>@(c.RegisteredAtUtc?.ToCairoTime().ToString("yyyy-MM-dd") ?? "غير معروف")</td><td>@c.Orders / @c.Completed</td><td>@((c.Collected-c.Refunded).ToString("N2"))</td><td>@c.AverageOrder.ToString("N2")</td><td>@(c.LastOrderUtc?.ToCairoTime().ToString("yyyy-MM-dd") ?? "—")</td><td>@(c.Student ? "موثق" : "—")</td><td>@c.Promotions</td><td>@(c.Disabled ? "معطل" : "فعال")</td></tr> }
+@if (Model.Items.Count == 0) { <tr><td colspan="10" class="empty-state">لا يوجد عملاء حتى الآن.</td></tr> }
+</tbody></table></div></section>
+<partial name="_Pagination" model="Model" />

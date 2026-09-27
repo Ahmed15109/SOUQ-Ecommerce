@@ -1,0 +1,11 @@
+@model EcommerceApp.ViewModels.PagedResult<EcommerceApp.ViewModels.ProductPerformance>
+@{ ViewData["Title"] = "أداء المنتجات"; var range = (EcommerceApp.ViewModels.CommerceReport)ViewData["ReportRange"]!; }
+<header class="page-heading"><div><span class="eyebrow">التقارير والمبيعات</span><h1>أداء المنتجات</h1><p>المنتجات ذات مبيعات أو استردادات مؤكدة خلال الفترة.</p></div><a class="btn btn-outline-primary" asp-action="Index" asp-route-period="custom" asp-route-from="@ViewData["From"]" asp-route-through="@ViewData["Through"]">ملخص المبيعات</a></header>
+<partial name="_ReportPeriod" model="range" />
+<section class="surface"><div class="section-heading"><h2>المنتجات (@Model.TotalCount)</h2><span class="small text-muted">الأسماء والأقسام وقت الشراء · المبالغ بالجنيه</span></div>
+<div class="table-responsive" role="region" aria-label="أداء المنتجات" tabindex="0"><table class="table mb-0"><thead><tr><th scope="col">المنتج</th><th scope="col">القسم التاريخي</th><th scope="col">الطلبات</th><th scope="col">الوحدات</th><th scope="col">كجم</th><th scope="col">المبيعات</th><th scope="col">الخصم</th><th scope="col">الاسترداد</th><th scope="col">الصافي</th></tr></thead><tbody>
+@foreach (var p in Model.Items) { <tr><th scope="row">@p.Name <small class="d-block text-muted">#@p.ProductId</small></th><td>@ArabicDisplay.HistoricalName(p.Category)</td><td>@p.Orders</td><td>@p.Units</td><td>@p.Kilograms.ToString("N2")</td><td>@p.Gross.ToString("N2")</td><td>@p.Discount.ToString("N2")</td><td>@p.Refunds.ToString("N2")</td><td class="fw-bold">@p.Net.ToString("N2")</td></tr> }
+@if (Model.Items.Count == 0) { <tr><td colspan="9" class="empty-state">لا توجد مبيعات أو استردادات في الفترة.</td></tr> }
+</tbody></table></div></section>
+<partial name="_Pagination" model="Model" />
+<p class="small text-muted mt-3">غياب المنتج يعني عدم وجود حركة مؤكدة في الفترة؛ لا يدل على توفره أو مخزونه.</p>

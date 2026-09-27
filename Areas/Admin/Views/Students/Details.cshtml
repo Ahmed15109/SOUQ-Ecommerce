@@ -1,0 +1,45 @@
+@model EcommerceApp.ViewModels.StudentReviewPage
+@using EcommerceApp.Models
+@{ ViewData["Title"] = "مراجعة طالب"; var item = Model.Application; }
+<h1 class="h3">مراجعة الطلب #@item.Id</h1>
+<p>رقم الطالب: <strong dir="ltr">@(Model.Number ?? "تم حذف بيانات المستند")</strong></p>
+<p>الحالة: @ArabicDisplay.Verification(item.State) — @item.DecisionReason</p>
+@if (Model.Identity != null) { <p>استخدامات الهوية: محجوزة @Model.Reserved · مستهلكة @Model.Consumed · متبقية @Math.Max(0, 10-Model.Reserved-Model.Consumed). يحتفظ هذا الرصيد بتاريخ الهوية عبر الحسابات.</p> }
+@if (item.DocumentKey != null) { <a asp-area="" asp-controller="Students" asp-action="Document" asp-route-id="@item.Id" class="btn btn-outline-primary">تنزيل البطاقة الخاصة للمراجعة</a> }
+@if (item.State == VerificationState.Pending)
+{
+    <form asp-action="Decide" method="post" class="card card-body mt-3">
+        <input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="rowVersion" value="@Convert.ToBase64String(item.RowVersion)" />
+        <p>طابق رقم الطالب مع البطاقة وتحقق من صلاحيته قبل الموافقة. لا تنسخ البيانات الشخصية في سبب القرار.</p>
+        <label for="decisionReason">سبب القرار</label><textarea id="decisionReason" name="reason" class="form-control" maxlength="500" required></textarea>
+        <div class="mt-3"><button name="approve" value="true" class="btn btn-success">موافقة</button> <button name="approve" value="false" class="btn btn-danger">رفض</button></div>
+    </form>
+}
+@if (User.IsInRole(EcommerceApp.Helpers.AppRoles.SuperAdmin))
+{
+    @if (Model.Identity is { } identity)
+    {
+        <form asp-action="Eligibility" method="post" class="card card-body mt-3">
+            <input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="identityId" value="@identity.Id" />
+            <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(identity.RowVersion)" />
+            <p>أهلية الهوية: @(identity.IsVerified ? "مفعلة" : "موقوفة"). التغيير يخص الطلبات الجديدة، ويحافظ على الطلبات المقبولة وسجل الاستخدام.</p>
+            <label for="eligibilityReason">سبب تغيير الأهلية</label><textarea id="eligibilityReason" name="reason" class="form-control" maxlength="500" required></textarea>
+            <button name="verified" value="@((!identity.IsVerified).ToString().ToLowerInvariant())" class="btn btn-outline-danger mt-2">@(identity.IsVerified ? "إيقاف أهلية الطالب" : "إعادة تفعيل الأهلية")</button>
+        </form>
+    }
+    @if (item.State == VerificationState.Pending)
+    {
+        <form asp-action="Transfer" method="post" class="card card-body mt-3">
+            <input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="rowVersion" value="@Convert.ToBase64String(item.RowVersion)" />
+            <p>نقل هوية مسجلة إلى صاحب هذا الطلب بعد التحقق اليدوي. يفقد الحساب السابق الارتباط وتبقى كل الاستخدامات السابقة محفوظة.</p>
+            <label for="transferReason">سبب النقل والتحقق</label><textarea id="transferReason" name="reason" class="form-control" maxlength="500" required></textarea>
+            <button class="btn btn-outline-danger mt-2">تأكيد نقل الهوية مع الاحتفاظ بالسجل</button>
+        </form>
+    }
+    <form asp-action="Hold" method="post" class="card card-body mt-3">
+        <input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="rowVersion" value="@Convert.ToBase64String(item.RowVersion)" />
+        <p>حفظ استثنائي: @(item.RetentionHold ? item.HoldReason : "لا يوجد")</p>
+        <label for="holdReason">سبب موثق: نزاع أو تحقيق احتيال أو التزام قانوني</label><textarea id="holdReason" name="reason" class="form-control" maxlength="500" required></textarea>
+        <button name="hold" value="@((!item.RetentionHold).ToString().ToLowerInvariant())" class="btn btn-outline-warning mt-2">@(item.RetentionHold ? "رفع الحفظ الاستثنائي" : "إيقاف الحذف للحفظ الاستثنائي")</button>
+    </form>
+}

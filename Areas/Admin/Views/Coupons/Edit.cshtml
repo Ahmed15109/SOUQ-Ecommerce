@@ -1,0 +1,26 @@
+@model EcommerceApp.ViewModels.CouponInput
+@{ ViewData["Title"] = Model.Id == 0 ? "إنشاء كوبون" : "إدارة الكوبون"; }
+<header class="page-heading"><div><span class="eyebrow">الكتالوج والعروض</span><h1>@ViewData["Title"]</h1></div><a asp-action="Index" class="btn btn-outline-primary">العودة إلى الكوبونات</a></header>
+<p>محجوز: @(ViewData["Reserved"] ?? "—") · مستهلك: @(ViewData["Consumed"] ?? "—"). الاستخدام المكتمل يبقى محسوبًا بعد الاسترداد.</p>
+<form asp-action="Edit" method="post" class="surface p-4">
+    <div class="row g-3">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <input asp-for="Id" type="hidden" /><input asp-for="RowVersion" type="hidden" />
+    <div class="col-md-6"><label class="form-label" asp-for="Code">الرمز (لا يمكن تغييره أو إعادة استخدامه)</label><input asp-for="Code" class="form-control" readonly="@(Model.Id != 0)" /></div>
+    <div class="col-md-6"><label class="form-label" asp-for="Name">الاسم</label><input asp-for="Name" class="form-control" /></div>
+    <div class="col-md-6"><label class="form-label" asp-for="DiscountKind">نوع الخصم</label><select asp-for="DiscountKind" class="form-select"><option value="0">نسبة مئوية</option><option value="1">مبلغ ثابت بالجنيه</option></select></div>
+    <div class="col-md-6"><label class="form-label" asp-for="Value">قيمة الخصم</label><input asp-for="Value" class="form-control" type="number" min="0.01" step="0.01" /></div>
+    <div class="col-md-6"><label class="form-label" asp-for="MinimumSubtotal">الحد الأدنى للمنتجات قبل الخصم</label><input asp-for="MinimumSubtotal" class="form-control" type="number" min="0" step="0.01" /></div>
+    <div class="col-md-6"><label class="form-label" asp-for="MaximumDiscount">الحد الأقصى للخصم (اختياري)</label><input asp-for="MaximumDiscount" class="form-control" type="number" min="0.01" step="0.01" /></div>
+    <div class="col-md-6"><label class="form-label" asp-for="StartsAtCairo">البداية (اختياري)</label><input asp-for="StartsAtCairo" class="form-control" type="datetime-local" /></div>
+    <div class="col-md-6"><label class="form-label" asp-for="EndsAtCairo">الانتهاء، غير شامل (اختياري)</label><input asp-for="EndsAtCairo" class="form-control" type="datetime-local" /></div>
+    <div class="col-md-6"><label class="form-label" asp-for="GlobalLimit">حد الاستخدام الكلي (اختياري)</label><input asp-for="GlobalLimit" class="form-control" type="number" min="1" /></div>
+    <div class="col-md-6"><label class="form-label" asp-for="PerCustomerLimit">حد الاستخدام لكل حساب (اختياري)</label><input asp-for="PerCustomerLimit" class="form-control" type="number" min="1" /></div>
+    <div class="col-md-6"><label class="form-label" asp-for="Audience">الجمهور</label><select asp-for="Audience" class="form-select"><option value="0">الجميع</option><option value="1">الطلاب الموثقون (يشمل من استنفد الخصم)</option><option value="2">حسابات محددة</option></select></div>
+    <div class="col-md-6"><label class="form-label" asp-for="CustomerIds">معرفات الحسابات المحددة، واحد في كل سطر</label><textarea asp-for="CustomerIds" class="form-control" dir="ltr"></textarea></div>
+    </div>
+    <label class="my-3"><input asp-for="Enabled" /> مفعّل</label>
+    <p>لن تتغير خصومات الطلبات السابقة عند التعديل. لن يُقبل طلب جديد يتجاوز الحدود الحالية.</p>
+    <button class="btn btn-primary">حفظ</button>
+</form>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

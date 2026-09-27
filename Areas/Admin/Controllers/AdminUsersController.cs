@@ -1,135 +1,93 @@
+using System.Security.Claims;
+using EcommerceApp.Areas.Admin.ViewModels;
+using EcommerceApp.Authorization;
+using EcommerceApp.Data;
+using EcommerceApp.Extensions;
+using EcommerceApp.Helpers;
+using EcommerceApp.Services;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using EcommerceApp.Models;
-using EcommerceApp.Areas.Admin.ViewModels;
-using EcommerceApp.Helpers;
-using EcommerceApp.Extensions;
-using EcommerceApp.Data;
-using System.Security.Claims;
 
-namespace EcommerceApp.Areas.Admin.Controllers
+namespace EcommerceApp.Areas.Admin.Controllers;
+
+[Area("Admin"), Authorize(Policy = AppPermissions.ManageAdministrators), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class AdminUsersController(AppDbContext db, AdminAccountService accounts) : Controller
 {
-    [Area("Admin")]
-    [Authorize(Roles = AppRoles.SuperAdmin)]
-    public class AdminUsersController : Controller
+    public async Task<IActionResult> Index(int page = 1, int pageSize = 20)
     {
-        private readonly UserManager<ApplicationUser> _userManager;
-        private readonly AppDbContext _context;
+        string[] managedRoles = [AppRoles.Admin, AppRoles.OperationsAdmin, AppRoles.OrderOperations];
+        var managedUserIds =
+            from membership in db.UserRoles
+            join role in db.Roles on membership.RoleId equals role.Id
+            where role.Name != null && managedRoles.Contains(role.Name)
+            select membership.UserId;
+        var superAdminIds =
+            from membership in db.UserRoles
+            join role in db.Roles on membership.RoleId equals role.Id
+            where role.Name == AppRoles.SuperAdmin
+            select membership.UserId;
 
-        public AdminUsersController(UserManager<ApplicationUser> userManager, AppDbContext context)
+        var result = await db.Users.AsNoTracking()
+            .Where(user => managedUserIds.Contains(user.Id) && !superAdminIds.Contains(user.Id))
+            .OrderBy(user => user.Email)
+            .ThenBy(user => user.Id)
+            .Select(user => new AdminUserListItem
+            {
+                Id = user.Id,
+                Email = user.Email ?? string.Empty,
+                FullName = user.FullName,
+                LockoutEnd = user.LockoutEnd
+            })
+            .ToPagedListAsync(page, pageSize, defaultPageSize: 20, maxPageSize: 100,
+                cancellationToken: HttpContext.RequestAborted);
+
+        var pageUserIds = result.Items.Select(user => user.Id).ToArray();
+        if (pageUserIds.Length != 0)
         {
-            _userManager = userManager;
-            _context = context;
+            var pageRoles = await (
+                from membership in db.UserRoles
+                join role in db.Roles on membership.RoleId equals role.Id
+                where pageUserIds.Contains(membership.UserId) &&
+                      role.Name != null && managedRoles.Contains(role.Name)
+                select new { membership.UserId, Role = role.Name })
+                .ToListAsync(HttpContext.RequestAborted);
+            var rolesByUser = pageRoles.GroupBy(row => row.UserId).ToDictionary(
+                group => group.Key,
+                group => managedRoles.First(role => group.Any(row => row.Role == role)));
+            foreach (var user in result.Items)
+                user.Role = rolesByUser.GetValueOrDefault(user.Id, string.Empty);
         }
 
-        public async Task<IActionResult> Index(int page = 1, int pageSize = 20)
+        return View(result);
+    }
+
+    [HttpGet]
+    public IActionResult Create() => View();
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Create(CreateAdminUserViewModel model)
+    {
+        if (ModelState.IsValid)
         {
-            var adminRoleId = await _context.Roles
-                .Where(role => role.Name == AppRoles.Admin)
-                .Select(role => role.Id)
-                .SingleOrDefaultAsync();
-            var superAdminRoleId = await _context.Roles
-                .Where(role => role.Name == AppRoles.SuperAdmin)
-                .Select(role => role.Id)
-                .SingleOrDefaultAsync();
-
-            var pagedAdmins = await _context.Users
-                .AsNoTracking()
-                .Where(user => _context.UserRoles.Any(link =>
-                        link.UserId == user.Id && link.RoleId == adminRoleId) &&
-                    !_context.UserRoles.Any(link =>
-                        link.UserId == user.Id && link.RoleId == superAdminRoleId))
-                .OrderBy(u => u.Id)
-                .ToPagedListAsync(page, pageSize, defaultPageSize: 20, maxPageSize: 100);
-            return View(pagedAdmins);
+            try
+            {
+                var result = await accounts.CreateAsync(model.Email, model.FullName, model.Password, User.FindFirstValue(ClaimTypes.NameIdentifier)!, HttpContext.RequestAborted, model.Role);
+                if (result.Succeeded) return RedirectToAction(nameof(Index));
+                foreach (var error in result.Errors)
+                    ModelState.AddModelError(nameof(model.Password), error);
+            }
+            catch (CommerceRuleException error) { ModelState.AddModelError("", error.Message); }
         }
+        return View(model);
+    }
 
-        [HttpGet]
-        public IActionResult Create()
-        {
-            return View();
-        }
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(CreateAdminUserViewModel model)
-        {
-            if (ModelState.IsValid)
-            {
-                var user = new ApplicationUser
-                {
-                    UserName = model.Email.Trim(),
-                    Email = model.Email.Trim(),
-                    EmailConfirmed = true,
-                    FullName = model.FullName.Trim()
-                };
-                var result = await _userManager.CreateAsync(user, model.Password);
-
-                if (result.Succeeded)
-                {
-                    var roleResult = await _userManager.AddToRoleAsync(user, AppRoles.Admin);
-                    if (roleResult.Succeeded)
-                    {
-                        return RedirectToAction(nameof(Index));
-                    }
-
-                    await _userManager.DeleteAsync(user);
-                    foreach (var error in roleResult.Errors)
-                    {
-                        ModelState.AddModelError(string.Empty, error.Description);
-                    }
-                }
-                else
-                {
-                    foreach (var error in result.Errors)
-                    {
-                        ModelState.AddModelError(string.Empty, error.Description);
-                    }
-                }
-            }
-            return View(model);
-        }
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ToggleLockout(string id)
-        {
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                return BadRequest();
-            }
-
-            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (id == currentUserId)
-            {
-                TempData["Error"] = "لا يمكنك تعطيل حسابك الحالي.";
-                return RedirectToAction(nameof(Index));
-            }
-
-            var user = await _userManager.FindByIdAsync(id);
-            if (user == null || !await _userManager.IsInRoleAsync(user, AppRoles.Admin))
-            {
-                return NotFound();
-            }
-
-            if (await _userManager.IsInRoleAsync(user, AppRoles.SuperAdmin))
-            {
-                return BadRequest();
-            }
-
-            var isLocked = await _userManager.IsLockedOutAsync(user);
-            var result = await _userManager.SetLockoutEndDateAsync(
-                user,
-                isLocked ? null : DateTimeOffset.MaxValue);
-
-            if (!result.Succeeded)
-            {
-                TempData["Error"] = string.Join(" ", result.Errors.Select(error => error.Description));
-            }
-
-            return RedirectToAction(nameof(Index));
-        }
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleLockout(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return BadRequest();
+        try { await accounts.ToggleLockoutAsync(id, User.FindFirstValue(ClaimTypes.NameIdentifier)!, HttpContext.RequestAborted); }
+        catch (CommerceRuleException error) { TempData["Error"] = error.Message; }
+        return RedirectToAction(nameof(Index));
     }
 }

@@ -1,0 +1,32 @@
+@model EcommerceApp.ViewModels.PagedResult<EcommerceApp.ViewModels.CouponListItem>
+@{ ViewData["Title"] = "الكوبونات"; var now = (DateTime)ViewData["NowUtc"]!; }
+<header class="page-heading"><div><span class="eyebrow">الكتالوج والعروض</span><h1>الكوبونات</h1><p>شروط الخصم ومدته واستخداماته في مكان واحد.</p></div><a asp-action="Edit" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> إنشاء كوبون</a></header>
+<div class="section-heading px-0"><p class="mb-0 text-muted">@Model.TotalCount كوبونًا · الاستخدامات المحجوزة والمستهلكة تحسب ضمن الحد</p></div>
+<div class="coupon-list">
+@foreach (var row in Model.Items)
+{
+    var c = row.Coupon;
+    var status = ArabicDisplay.CouponStatus(c, row.Reserved + row.Consumed, now);
+    <article class="surface coupon-card" data-coupon-id="@c.Id">
+        <header class="coupon-heading"><div><h2>@c.Name</h2><bdi class="coupon-code" dir="ltr">@c.Code</bdi></div><div><span class="status-badge @(status == "نشط" ? "status-delivered" : "status-pending")">@status</span><small class="d-block text-muted mt-2">@(c.Enabled ? "مفعّل" : "غير مفعّل")</small></div></header>
+        <dl class="coupon-facts">
+            <div><dt>نوع الخصم وقيمته</dt><dd>@ArabicDisplay.Discount(c.DiscountKind) · @c.Value.ToString("N2") @(c.DiscountKind == DiscountKind.Percentage ? "٪" : "ج.م")</dd></div>
+            <div><dt>الحد الأدنى للمنتجات</dt><dd>@c.MinimumSubtotal.ToString("N2") ج.م</dd></div>
+            <div><dt>الحد الأقصى للخصم</dt><dd>@(c.MaximumDiscount.HasValue ? c.MaximumDiscount.Value.ToString("N2") + " ج.م" : "غير محدد")</dd></div>
+            <div><dt>الجمهور</dt><dd>@ArabicDisplay.Audience(c.Audience)</dd></div>
+            <div><dt>البداية</dt><dd>@(c.StartsAtUtc.HasValue ? c.StartsAtUtc.Value.ToCairoTime().ToString("yyyy/MM/dd HH:mm") : "دون تاريخ بداية")</dd></div>
+            <div><dt>الانتهاء (غير شامل)</dt><dd>@(c.EndsAtUtc.HasValue ? c.EndsAtUtc.Value.ToCairoTime().ToString("yyyy/MM/dd HH:mm") : "دون تاريخ انتهاء")</dd></div>
+            <div><dt>الاستخدامات</dt><dd>@row.Consumed مستهلك · @row.Reserved محجوز</dd></div>
+            <div><dt>حد الاستخدام الكلي</dt><dd>@(c.GlobalLimit?.ToString() ?? "غير محدود")</dd></div>
+            <div><dt>حد الاستخدام لكل حساب</dt><dd>@(c.PerCustomerLimit?.ToString() ?? "غير محدود")</dd></div>
+        </dl>
+        <footer class="coupon-actions"><a asp-action="Edit" asp-route-id="@c.Id" class="btn btn-outline-primary">التفاصيل والتعديل</a><a asp-action="Usage" asp-route-id="@c.Id" class="btn btn-link">الاستخدام لكل عميل <i class="bi bi-arrow-left" aria-hidden="true"></i></a></footer>
+    </article>
+}
+@if (Model.Items.Count == 0) { <div class="surface empty-state"><i class="bi bi-ticket-perforated fs-2" aria-hidden="true"></i><h2 class="h5 mt-3">لا توجد كوبونات حتى الآن</h2><p>أنشئ كوبونًا وحدد شروط العرض ومدة سريانه.</p><a asp-action="Edit" class="btn btn-primary">إنشاء أول كوبون</a></div> }
+</div>
+<nav class="d-flex flex-wrap gap-3 align-items-center justify-content-center mt-4" aria-label="صفحات الكوبونات">
+@if (Model.HasPreviousPage) { <a class="btn btn-outline-primary" asp-action="Index" asp-route-page="@(Model.PageNumber - 1)">السابق</a> }
+@if (Model.TotalPages > 0) { <span>الصفحة @Model.PageNumber من @Model.TotalPages</span> }
+@if (Model.HasNextPage) { <a class="btn btn-outline-primary" asp-action="Index" asp-route-page="@(Model.PageNumber + 1)">التالي</a> }
+</nav>

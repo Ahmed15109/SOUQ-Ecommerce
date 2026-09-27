@@ -1,151 +1,35 @@
+@using EcommerceApp.ViewModels
 @{
-    ViewData["Title"] = "لوحة تحكم المسؤول";
-    var latestOrders = ViewData["LatestOrders"] as IEnumerable<EcommerceApp.Models.Order>;
-    var latestProducts = ViewData["LatestProducts"] as IEnumerable<EcommerceApp.Models.Product>;
+    ViewData["Title"] = "لوحة التحكم";
+    var financial = (CommerceReport)ViewData["FinancialReport"]!;
+    var latestOrders = (IEnumerable<Order>)ViewData["LatestOrders"]!;
+    var counts = (Dictionary<OrderStatus, int>)ViewData["StatusCounts"]!;
+    var canAddProducts = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.AddProducts)).Succeeded;
+    var canManageContent = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageStoreContent)).Succeeded;
+    var canManageReports = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageReports)).Succeeded;
+    var canManageSensitiveUsers = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageSensitiveUsers)).Succeeded;
 }
-
-<div class="container-fluid py-4">
-    <h1 class="mb-4">لوحة تحكم المسؤول</h1>
-
-    <div class="row g-4 mb-4">
-        <div class="col-md-3">
-            <div class="card bg-primary text-white shadow-sm h-100">
-                <div class="card-body">
-                    <h5 class="card-title"><i class="bi bi-tags me-2"></i>الأقسام</h5>
-                    <h2 class="display-6 fw-bold">@ViewData["CategoriesCount"]</h2>
-                    <a asp-controller="Categories" asp-action="Index" class="text-white text-decoration-none stretched-link small opacity-75">إدارة الأقسام <i class="bi bi-arrow-left"></i></a>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card bg-success text-white shadow-sm h-100">
-                <div class="card-body">
-                    <h5 class="card-title"><i class="bi bi-box-seam me-2"></i>المنتجات</h5>
-                    <h2 class="display-6 fw-bold">@ViewData["ProductsCount"]</h2>
-                    <a asp-controller="Products" asp-action="Index" class="text-white text-decoration-none stretched-link small opacity-75">إدارة المنتجات <i class="bi bi-arrow-left"></i></a>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card bg-warning text-dark shadow-sm h-100">
-                <div class="card-body">
-                    <h5 class="card-title"><i class="bi bi-cart me-2"></i>الطلبات</h5>
-                    <h2 class="display-6 fw-bold">@ViewData["OrdersCount"]</h2>
-                    <a asp-controller="Orders" asp-action="Index" class="text-dark text-decoration-none stretched-link small opacity-75">إدارة الطلبات <i class="bi bi-arrow-left"></i></a>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card bg-info text-white shadow-sm h-100">
-                <div class="card-body">
-                    <h5 class="card-title"><i class="bi bi-capsule me-2"></i>طلبات الصيدلية</h5>
-                    <h2 class="display-6 fw-bold">@ViewData["PharmacyRequestsCount"]</h2>
-                    <a asp-controller="PharmacyRequests" asp-action="Index" class="text-white text-decoration-none stretched-link small opacity-75">إدارة الطلبات <i class="bi bi-arrow-left"></i></a>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="row g-4">
-        <div class="col-md-6">
-            <div class="card shadow-sm h-100">
-                <div class="card-header bg-white py-3">
-                    <h5 class="card-title mb-0">أحدث الطلبات</h5>
-                </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table mb-0 table-hover">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>رقم الطلب</th>
-                                    <th>العميل</th>
-                                    <th>الإجمالي</th>
-                                    <th>التاريخ</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @if (latestOrders != null && latestOrders.Any())
-                                {
-                                    foreach (var order in latestOrders)
-                                    {
-                                        <tr>
-                                            <td>#@order.Id</td>
-                                            <td>@order.FullName</td>
-                                            <td>@order.Total.ToString("C")</td>
-                                            <td>@order.CreatedAt.ToShortDateString()</td>
-                                        </tr>
-                                    }
-                                }
-                                else
-                                {
-                                    <tr>
-                                        <td colspan="4" class="text-center text-muted">لا توجد طلبات</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-md-6">
-            <div class="card shadow-sm h-100">
-                <div class="card-header bg-white py-3">
-                    <h5 class="card-title mb-0">أحدث المنتجات</h5>
-                </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table mb-0 table-hover">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>الاسم</th>
-                                    <th>القسم</th>
-                                    <th>السعر</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @if (latestProducts != null && latestProducts.Any())
-                                {
-                                    foreach (var product in latestProducts)
-                                    {
-                                        <tr>
-                                            <td>@product.Name</td>
-                                            <td>@product.Category?.Name</td>
-                                            <td>
-                                                @if (product.SellingMode == SellingMode.ByWeight)
-                                                {
-                                                    <span>@product.PricePerKg.ToString("N2") ج.م / كجم</span>
-                                                }
-                                                else
-                                                {
-                                                    <span>@product.Price.ToString("N2") ج.م</span>
-                                                }
-                                            </td>
-                                        </tr>
-                                    }
-                                }
-                                else
-                                {
-                                    <tr>
-                                        <td colspan="3" class="text-center text-muted">لا توجد منتجات</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                <div class="card-footer bg-white border-0 text-center">
-                    <a asp-controller="Products" asp-action="Index" class="btn btn-sm btn-outline-primary">عرض كل المنتجات</a>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    @if (User.IsInRole(AppRoles.SuperAdmin))
-    {
-        <div class="mt-4 text-center">
-            <a asp-controller="AdminUsers" asp-action="Index" class="btn btn-dark"><i class="bi bi-shield-lock me-2"></i>إدارة المسؤولين</a>
-        </div>
-    }
+<header class="page-heading"><div><span class="eyebrow">البركة · نظرة عامة</span><h1>لوحة التحكم</h1><p>لمحة سريعة عن المبيعات والطلبات.</p></div><a class="btn btn-primary" asp-controller="Orders" asp-action="Index">إدارة الطلبات <i class="bi bi-arrow-left" aria-hidden="true"></i></a></header>
+<partial name="_OrderAttention" />
+<partial name="_ReportPeriod" model="financial" />
+<div class="overview-metrics mb-3">
+    <article class="kpi-card"><span>طلبات مكتملة</span><strong data-metric="completed">@financial.CompletedOrders</strong><small>@financial.OrdersPlaced طلبًا منشأً في الفترة</small></article>
+    <article class="kpi-card"><span>المبيعات قبل الخصم</span><strong data-metric="gross">@financial.GrossSales.ToString("N2") <small>ج.م</small></strong><small>قيمة المنتجات عند اكتمال الطلب</small></article>
+    <article class="kpi-card kpi-highlight"><span>صافي المبيعات</span><strong data-metric="net">@financial.NetSales.ToString("N2") <small>ج.م</small></strong><small>بعد الخصم والاسترداد، دون التوصيل</small></article>
 </div>
+@if (canManageReports)
+{
+    <div class="d-flex justify-content-end mb-4"><a asp-controller="Reports" asp-action="Index" asp-route-period="custom" asp-route-from="@financial.From.ToString("yyyy-MM-dd")" asp-route-through="@financial.Through.ToString("yyyy-MM-dd")">تفاصيل التقارير والمبيعات <i class="bi bi-arrow-left" aria-hidden="true"></i></a></div>
+}
+<section class="surface mb-4"><div class="section-heading"><h2>أحدث الطلبات</h2><a asp-controller="Orders" asp-action="Index">عرض الكل</a></div>
+    <ul class="overview-orders">
+    @foreach (var order in latestOrders)
+    { <li><div><a asp-controller="Orders" asp-action="Details" asp-route-id="@order.Id">طلب #@order.Id</a><small class="d-block text-muted">@order.CreatedAt.ToCairoTime().ToString("yyyy/MM/dd HH:mm")</small></div><partial name="_OrderStatus" model="order.Status" /><strong class="money">@order.Total.ToString("N2") ج.م</strong></li> }
+    @if (!latestOrders.Any()) { <li class="empty-state">لا توجد طلبات حتى الآن.</li> }
+    </ul>
+</section>
+<nav class="quick-actions surface" aria-label="إجراءات الإدارة">
+    @if (canAddProducts) { <a asp-controller="Products" asp-action="Create"><i class="bi bi-plus-circle" aria-hidden="true"></i> إضافة منتج</a> }
+    @if (canManageContent) { <a asp-controller="Coupons" asp-action="Edit"><i class="bi bi-ticket-perforated" aria-hidden="true"></i> إنشاء كوبون</a> }
+    @if (canManageSensitiveUsers) { <a asp-controller="Students" asp-action="Index"><i class="bi bi-mortarboard" aria-hidden="true"></i> مراجعة الطلاب</a> }
+</nav>

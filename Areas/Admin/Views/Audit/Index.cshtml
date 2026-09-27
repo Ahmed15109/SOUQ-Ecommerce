@@ -1,0 +1,21 @@
+@model EcommerceApp.ViewModels.PagedResult<EcommerceApp.Models.AuditEvent>
+@{ ViewData["Title"] = "سجل التدقيق"; var actors = (Dictionary<string, string>)ViewData["ActorNames"]!; }
+<header class="page-heading"><div><span class="eyebrow">الإدارة</span><h1>سجل التدقيق</h1><p>سجل محفوظ للعمليات المالية وقرارات الطلاب والكوبونات.</p></div><span class="badge badge-soft">للقراءة فقط</span></header>
+<form method="get" class="surface p-3 mb-4 row g-3 mx-0">
+    <div class="col-sm-5"><label for="entityType" class="form-label">نوع السجل</label><select id="entityType" name="entityType" class="form-select"><option value="">جميع السجلات</option>@foreach (var option in AuditDisplay.Entities) { <option value="@option.Key" selected="@(ViewData["EntityType"] as string == option.Key)">@option.Value</option> }</select></div>
+    <div class="col-sm-4"><label for="entityId" class="form-label">رقم السجل (اختياري)</label><input id="entityId" name="entityId" class="form-control" maxlength="100" value="@ViewData["EntityId"]" /></div>
+    <div class="col-sm-3 align-self-end d-flex gap-2"><button class="btn btn-primary">تصفية</button><a asp-action="Index" class="btn btn-outline-secondary">مسح</a></div>
+</form>
+<div class="surface"><div class="table-responsive" role="region" aria-label="سجل التدقيق" tabindex="0"><table class="table audit-table mb-0"><thead><tr><th scope="col">التاريخ</th><th scope="col">المنفذ</th><th scope="col">العملية</th><th scope="col">السجل</th><th scope="col">التفاصيل</th></tr></thead><tbody>
+@foreach (var item in Model.Items)
+{
+    <tr><td><time>@item.AtUtc.ToString("yyyy-MM-dd HH:mm:ss")</time></td><td>@(item.ActorId == "retention-worker" ? "النظام" : ArabicDisplay.PersonName(actors.GetValueOrDefault(item.ActorId, "حساب سابق / غير متاح")))</td><td>@AuditDisplay.Action(item.Action)</td><td>@AuditDisplay.Reference(item)</td><td>@AuditDisplay.Description(item)</td></tr>
+}
+@if (Model.Items.Count == 0) { <tr><td colspan="5" class="empty-state">لا توجد عمليات مطابقة للفلاتر.</td></tr> }
+</tbody></table></div></div>
+<p class="small text-muted mt-3">تُعرض التفاصيل اللازمة للمراجعة فقط، دون بيانات الهوية الخاصة أو محتوى المستندات. السجلات محفوظة ولا يمكن تعديلها من هذه الصفحة.</p>
+<nav class="d-flex flex-wrap gap-3 align-items-center justify-content-center" aria-label="صفحات سجل التدقيق">
+@if (Model.HasPreviousPage) { <a class="btn btn-outline-primary" asp-route-page="@(Model.PageNumber - 1)" asp-route-entityType="@ViewData["EntityType"]" asp-route-entityId="@ViewData["EntityId"]">السابق</a> }
+@if (Model.TotalPages > 0) { <span>الصفحة @Model.PageNumber من @Model.TotalPages</span> }
+@if (Model.HasNextPage) { <a class="btn btn-outline-primary" asp-route-page="@(Model.PageNumber + 1)" asp-route-entityType="@ViewData["EntityType"]" asp-route-entityId="@ViewData["EntityId"]">التالي</a> }
+</nav>

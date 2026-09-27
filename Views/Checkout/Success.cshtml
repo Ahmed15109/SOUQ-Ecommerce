@@ -108,6 +108,7 @@
                         <span class="text-muted">المجموع الفرعي:</span>
                         <span class="fw-bold">@Model.Subtotal.ToString("N2") ج.م</span>
                     </div>
+                    <div class="d-flex justify-content-between mb-2"><span>الخصم</span><span>− @Model.DiscountTotal.ToString("N2") ج.م</span></div>
                     <div class="d-flex justify-content-between mb-2">
                         <span class="text-muted">رسوم التوصيل:</span>
                         <span class="fw-bold">@Model.DeliveryFee.ToString("N2") ج.م</span>

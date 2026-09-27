@@ -1,33 +1,59 @@
 @using EcommerceApp.Helpers
+@using EcommerceApp.Services
 @model EcommerceApp.Models.Order
 
 @{
     ViewData["Title"] = "تفاصيل الطلب #" + Model.Id;
+    var availableStatuses = Enum.GetValues<EcommerceApp.Models.OrderStatus>()
+        .Where(status => status != Model.Status && OrderLifecycleService.CanRequestTransition(Model, status))
+        .ToArray();
+    var canManageReports = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageReports)).Succeeded;
+    var canManagePayments = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageOrderPayments)).Succeeded;
+    var canManageRefunds = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageRefunds)).Succeeded;
+    var canManageSystem = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageSystemSettings)).Succeeded;
 }
 
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="page-heading">
     <h1 class="h3">تفاصيل الطلب <span>#@Model.Id</span></h1>
     <a asp-action="Index" class="btn btn-outline-secondary">
         <i class="bi bi-arrow-right"></i> العودة للقائمة
     </a>
 </div>
 
+@if (Model.CompletedAtUtc.HasValue)
+{
+    var completedDay = Model.CompletedAtUtc.Value.ToCairoTime().ToString("yyyy-MM-dd");
+    <div class="alert alert-success" data-order-completion="completed">
+        <strong>مكتمل — تم التسليم وتأكيد التحصيل.</strong>
+        المبيعات قبل الاستردادات: @((Model.Subtotal - Model.DiscountTotal).ToString("N2")) ج.م، والتوصيل @Model.DeliveryFee.ToString("N2") ج.م يُعرض منفصلًا.
+        @if (canManageReports) { <a asp-controller="Reports" asp-action="Index" asp-route-period="custom" asp-route-from="@completedDay" asp-route-through="@completedDay">تقرير يوم الإكمال</a> }
+    </div>
+}
+else if (Model.Status == OrderStatus.Delivered && Model.DeliveredAtUtc.HasValue && !Model.PaidAtUtc.HasValue)
+{
+    <div class="alert alert-warning" data-order-completion="awaiting-collection">
+        <strong>تم التسليم — بانتظار تأكيد التحصيل.</strong>
+        هذا الطلب غير مكتمل ماليًا بعد. ينتظر تأكيد تحصيل @Model.Total.ToString("N2") ج.م بواسطة مسؤول المتجر.
+        @if (canManagePayments) { <a href="#collection">الانتقال إلى تأكيد التحصيل</a> }
+    </div>
+}
+
 <div class="row">
     <div class="col-lg-8">
         <!-- Products -->
         <div class="card shadow-sm mb-4">
             <div class="card-header bg-white py-3">
-                <h5 class="mb-0">المنتجات</h5>
+                <h2 class="h5 mb-0">المنتجات</h2>
             </div>
-            <div class="card-body p-0">
-                <table class="table mb-0">
+            <div class="card-body p-0 table-responsive" role="region" aria-label="منتجات الطلب" tabindex="0">
+                <table class="table mb-0 order-items-table">
                     <thead>
                         <tr>
-                            <th style="width: 80px;"></th>
-                            <th>المنتج</th>
-                            <th class="text-center">الكمية</th>
-                            <th class="text-end">السعر</th>
-                            <th class="text-end">الإجمالي</th>
+                            <th scope="col" style="width: 80px;"><span class="visually-hidden">الصورة</span></th>
+                            <th scope="col">المنتج</th>
+                            <th scope="col" class="text-center">الكمية</th>
+                            <th scope="col" class="text-end">السعر</th>
+                            <th scope="col" class="text-end">الإجمالي</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -35,12 +61,14 @@
                         {
                             <tr>
                                 <td class="text-center py-3">
-                                    <img src="@item.ImageUrl" class="rounded border" style="width: 50px; height: 50px; object-fit: cover;">
+                                    <img src="@item.ImageUrl" alt="@item.ProductName" class="rounded border" width="50" height="50" loading="lazy" style="width: 50px; height: 50px; object-fit: cover;">
                                 </td>
                                 <td class="py-3">
-                                    <h6 class="mb-0">@item.ProductName</h6>
+                                    <h3 class="h6 mb-0">@item.ProductName</h3>
+                                    <small class="text-muted">خصم @item.DiscountAmount.ToString("N2") ج.م · صافي @item.NetLineTotal.ToString("N2") ج.م</small>
+                                    @if (item.SelectedWeightKg.HasValue) { <small class="d-block text-muted">@item.SelectedWeightKg.Value.ToString("N2") كجم للوحدة</small> }
                                 </td>
-                                <td class="text-center py-3">x @item.Quantity</td>
+                                <td class="text-center py-3">× @item.Quantity</td>
                                 <td class="text-end py-3">@item.UnitPrice.ToString("N2") ج.م</td>
                                 <td class="text-end py-3 fw-bold">@item.LineTotal.ToString("N2") ج.م</td>
                             </tr>
@@ -53,16 +81,22 @@
         <!-- Status Management -->
         <div class="card shadow-sm mb-4 border-primary">
              <div class="card-header bg-primary text-white py-3">
-                <h5 class="mb-0"><i class="bi bi-gear-fill me-2"></i> إدارة الحالة</h5>
+                <h2 class="h5 mb-0"><i class="bi bi-gear-fill me-2"></i> إدارة الحالة</h2>
             </div>
             <div class="card-body">
+                @if (availableStatuses.Length > 0)
+                {
                 <form asp-action="UpdateStatus" method="post" class="row align-items-end g-3">
                     <input type="hidden" name="id" value="@Model.Id" />
                     <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(Model.RowVersion)" />
                     <div class="col-md-8">
-                        <label class="form-label fw-bold">تحديث حالة الطلب</label>
-                        <select name="status" class="form-select" asp-items="Html.GetEnumSelectList<EcommerceApp.Models.OrderStatus>()">
-                             <option selected disabled>اختر الحالة...</option>
+                        <label class="form-label fw-bold" for="orderStatus">تحديث حالة الطلب</label>
+                        <select id="orderStatus" name="status" class="form-select" required>
+                             <option value="" selected disabled>اختر الحالة...</option>
+                             @foreach (var status in availableStatuses)
+                             {
+                                 <option value="@((int)status)">@status.GetDisplayName()</option>
+                             }
                         </select>
                     </div>
                     <div class="col-md-4">
@@ -71,9 +105,14 @@
                         </button>
                     </div>
                 </form>
+                }
+                else
+                {
+                    <p class="text-muted mb-0">لا توجد تغييرات حالة متاحة لهذا الطلب.</p>
+                }
                 <div class="mt-3">
                     <span class="text-muted">الحالة الحالية: </span>
-                    <span class="fw-bold badge bg-secondary fs-6">@Model.Status.GetDisplayName()</span>
+                    <partial name="_OrderStatus" model="Model.Status" />
                 </div>
             </div>
         </div>
@@ -83,7 +122,7 @@
         <!-- Customer Info -->
         <div class="card shadow-sm mb-4">
              <div class="card-header bg-white py-3">
-                <h5 class="mb-0">بيانات العميل</h5>
+                <h2 class="h5 mb-0">بيانات العميل</h2>
             </div>
             <div class="card-body">
                 <div class="d-flex align-items-center mb-3">
@@ -91,8 +130,8 @@
                         <i class="bi bi-person fs-4 text-primary"></i>
                     </div>
                     <div>
-                        <h6 class="mb-0 fw-bold">@Model.FullName</h6>
-                        <small class="text-muted">@(Model.User?.Email ?? "Guest")</small>
+                        <h3 class="h6 mb-0 fw-bold">@Model.FullName</h3>
+                        <small class="text-muted">@(Model.User?.Email ?? "زائر")</small>
                     </div>
                 </div>
                 <div class="mb-2">
@@ -104,7 +143,7 @@
         <!-- Shipping Address -->
         <div class="card shadow-sm mb-4">
              <div class="card-header bg-white py-3">
-                <h5 class="mb-0">عنوان التوصيل</h5>
+                <h2 class="h5 mb-0">عنوان التوصيل</h2>
             </div>
             <div class="card-body">
                 <div class="mb-0">
@@ -123,13 +162,14 @@
         <!-- Order Summary -->
         <div class="card shadow-sm">
              <div class="card-header bg-white py-3">
-                <h5 class="mb-0">الفاتورة</h5>
+                <h2 class="h5 mb-0">الفاتورة</h2>
             </div>
             <div class="card-body">
                 <div class="d-flex justify-content-between mb-2">
                     <span class="text-muted">المجموع</span>
                     <span>@Model.Subtotal.ToString("N2") ج.م</span>
                 </div>
+                <div class="d-flex justify-content-between mb-2"><span class="text-muted">الخصم</span><span>@Model.DiscountTotal.ToString("N2") ج.م</span></div>
                  <div class="d-flex justify-content-between mb-2">
                     <span class="text-muted">التوصيل</span>
                     <span>@Model.DeliveryFee.ToString("N2") ج.م</span>
@@ -144,8 +184,78 @@
     </div>
 </div>
 
-@section Scripts {
-    <script nonce="@Context.Items["CspNonce"]">
-        document.querySelector('select[name="status"]').value = "@((int)Model.Status)";
-    </script>
+<section class="surface p-4 my-4">
+    <div class="section-heading p-0 mb-3"><h2>سجل الطلب</h2>
+        @if (canManageSystem) { <a asp-controller="Audit" asp-action="Index" asp-route-entityType="Order" asp-route-entityId="@Model.Id">سجل التدقيق الكامل</a> }
+    </div>
+    <ol class="order-milestones">
+        <li>إنشاء الطلب<time>@Model.CreatedAt.ToCairoTime().ToString("yyyy/MM/dd HH:mm")</time></li>
+        @if (Model.DeliveredAtUtc.HasValue) { <li>التسليم<time>@Model.DeliveredAtUtc.Value.ToCairoTime().ToString("yyyy/MM/dd HH:mm")</time></li> }
+        @if (Model.PaidAtUtc.HasValue) { <li>تأكيد التحصيل<time>@Model.PaidAtUtc.Value.ToCairoTime().ToString("yyyy/MM/dd HH:mm")</time></li> }
+        @if (Model.CompletedAtUtc.HasValue) { <li>اكتمال الطلب<time>@Model.CompletedAtUtc.Value.ToCairoTime().ToString("yyyy/MM/dd HH:mm")</time></li> }
+    </ol>
+    <p class="small text-muted mb-0">تُعرض الأوقات المسجلة فقط؛ الحالات التاريخية لا تعني وجود تحصيل موثق.</p>
+</section>
+@if (canManagePayments || canManageRefunds)
+{
+<div class="card card-body mb-4">
+    <h2 class="h5" id="collection" tabindex="-1">التحصيل والاسترداد</h2>
+    <p>الخصم: @Model.DiscountTotal.ToString("N2") ج.م — @(Model.Promotion?.NameSnapshot ?? "بدون خصم")</p>
+    @if (Model.StudentIdentityId.HasValue) { <p><span class="badge badge-soft">طلب طالب</span> تُدار استخدامات الاستفادة من خلال سجل العروض.</p> }
+    @if (Model.Promotion?.CodeSnapshot is { } coupon) { <p>الكوبون: @coupon</p> }
+    <p>المبلغ المحصل: @(Model.CollectedAmount?.ToString("N2") ?? "غير مؤكد") ج.م</p>
+    @if (canManagePayments && Model.Status == EcommerceApp.Models.OrderStatus.Delivered && Model.DeliveredAtUtc.HasValue && !Model.PaidAtUtc.HasValue)
+    {
+        <form asp-action="ConfirmCollection" method="post">
+            <input type="hidden" name="id" value="@Model.Id" />
+            <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(Model.RowVersion)" />
+            <p>اضغط فقط بعد استلام كامل مبلغ @Model.Total.ToString("N2") ج.م فعليًا.</p>
+            <button class="btn btn-success">تأكيد تحصيل الدفع عند الاستلام</button>
+        </form>
+    }
+    @if (Model.PricingVersion == 0) { <p class="text-warning">طلب تاريخي: لا نستنتج تاريخ الدفع أو التسليم من الحالة القديمة.</p> }
+    @if (canManageRefunds && Model.CompletedAtUtc.HasValue)
+    {
+        <form asp-controller="Refunds" asp-action="Request" method="post" class="mt-3">
+            <h3 class="h6">طلب استرداد من المبالغ الأصلية بعد الخصم</h3>
+            <input type="hidden" name="OrderId" value="@Model.Id" />
+            <input type="hidden" name="IdempotencyKey" value="@Guid.NewGuid().ToString("N")" />
+            @for (var i = 0; i < Model.OrderItems.Count; i++)
+            {
+                var item = Model.OrderItems[i];
+                var remaining = item.NetLineTotal - Model.Refunds.Where(r => r.State != EcommerceApp.Models.RefundState.Voided).SelectMany(r => r.Items).Where(r => r.OrderItemId == item.Id).Sum(r => r.Amount);
+                <label class="form-label mt-2" for="refund_@item.Id">@item.ProductName — المتاح @remaining.ToString("N2") ج.م</label>
+                <input type="hidden" name="Items[@i].OrderItemId" value="@item.Id" />
+                <input id="refund_@item.Id" name="Items[@i].Amount" class="form-control" type="number" step="0.01" min="0" max="@remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)" value="0" />
+            }
+            <label class="form-label mt-2" for="deliveryRefund">استرداد التوصيل بشكل منفصل</label>
+            <input id="deliveryRefund" name="DeliveryAmount" class="form-control" type="number" step="0.01" min="0" max="15" value="0" />
+            <label class="form-label mt-2" for="refundReason">السبب</label><textarea id="refundReason" name="Reason" class="form-control" maxlength="500" required></textarea>
+            <button class="btn btn-outline-danger mt-2">حجز مبلغ الاسترداد</button>
+        </form>
+    }
+    @if (canManageRefunds)
+    {
+        @foreach (var refund in Model.Refunds.OrderByDescending(r => r.Id))
+        {
+            <div class="border-top mt-3 pt-3">
+                <p>استرداد #@refund.Id — منتجات @refund.MerchandiseAmount.ToString("N2") + توصيل @refund.DeliveryAmount.ToString("N2") ج.م — @(refund.State == RefundState.Pending ? "بانتظار الصرف" : refund.State == RefundState.Completed ? "تم الصرف" : "ملغى")</p>
+                <p class="small text-muted">طلب الاسترداد: @refund.RequestedAtUtc.ToCairoTime().ToString("yyyy/MM/dd HH:mm") @if (refund.CompletedAtUtc.HasValue) { <span>· الصرف: @refund.CompletedAtUtc.Value.ToCairoTime().ToString("yyyy/MM/dd HH:mm") · المرجع: @refund.DisbursementReference</span> }</p>
+                <p>@refund.Reason</p>
+                @if (refund.State == EcommerceApp.Models.RefundState.Pending)
+                {
+                    <form asp-controller="Refunds" asp-action="Decide" method="post">
+                        <input type="hidden" name="orderId" value="@Model.Id" /><input type="hidden" name="refundId" value="@refund.Id" />
+                        <input type="hidden" name="rowVersion" value="@Convert.ToBase64String(refund.RowVersion)" />
+                        <label for="reference_@refund.Id">مرجع الصرف الفعلي الفريد</label>
+                        <input id="reference_@refund.Id" name="reference" class="form-control" maxlength="100" />
+                        <button name="complete" value="true" class="btn btn-danger mt-2">تأكيد رد المبلغ فعليًا</button>
+                        <button name="complete" value="false" class="btn btn-outline-secondary mt-2">إلغاء الطلب وتحرير المبلغ</button>
+                    </form>
+                }
+            </div>
+        }
+    }
+</div>
+
 }

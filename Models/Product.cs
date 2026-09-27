@@ -66,7 +66,7 @@ namespace EcommerceApp.Models
             if (SellingMode == SellingMode.Normal && Price <= 0)
             {
                 yield return new ValidationResult(
-                    "Price must be greater than zero for normally priced products.",
+                    "سعر المنتج يجب أن يكون أكبر من صفر.",
                     [nameof(Price)]);
             }
 
@@ -75,7 +75,7 @@ namespace EcommerceApp.Models
                 if (!MinKg.HasValue || !MaxKg.HasValue || !StepKg.HasValue)
                 {
                     yield return new ValidationResult(
-                        "Minimum weight, maximum weight, and weight step are required for weighted products.",
+                        "حدد الحد الأدنى والأقصى للوزن ومقدار الزيادة للمنتجات المباعة بالوزن.",
                         new[] { nameof(MinKg), nameof(MaxKg), nameof(StepKg) });
                 }
                 else
@@ -83,14 +83,14 @@ namespace EcommerceApp.Models
                     if (MinKg.Value >= MaxKg.Value)
                     {
                         yield return new ValidationResult(
-                            "Maximum weight must be greater than minimum weight.",
+                            "الحد الأقصى للوزن يجب أن يكون أكبر من الحد الأدنى.",
                             new[] { nameof(MinKg), nameof(MaxKg) });
                     }
 
                     if (StepKg.Value > MaxKg.Value - MinKg.Value)
                     {
                         yield return new ValidationResult(
-                            "Weight step cannot exceed the configured weight range.",
+                            "مقدار زيادة الوزن لا يمكن أن يتجاوز نطاق الوزن المحدد.",
                             new[] { nameof(StepKg) });
                     }
                 }
@@ -98,7 +98,7 @@ namespace EcommerceApp.Models
                 if (PricePerKg <= 0)
                 {
                     yield return new ValidationResult(
-                        "Price per kilogram must be greater than zero.",
+                        "سعر الكيلوجرام يجب أن يكون أكبر من صفر.",
                         new[] { nameof(PricePerKg) });
                 }
             }

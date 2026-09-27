@@ -14,12 +14,13 @@ namespace EcommerceApp.Extensions
             int pageNumber,
             int pageSize,
             int defaultPageSize = 20,
-            int maxPageSize = 100)
+            int maxPageSize = 100,
+            CancellationToken cancellationToken = default)
         {
             int validPageSize = pageSize <= 0 ? defaultPageSize : Math.Min(pageSize, maxPageSize);
 
             int totalCount = query is IAsyncEnumerable<T>
-                ? await query.CountAsync()
+                ? await query.CountAsync(cancellationToken)
                 : query.Count();
 
             int totalPages = validPageSize > 0 ? (int)Math.Ceiling((double)totalCount / validPageSize) : 0;
@@ -33,7 +34,7 @@ namespace EcommerceApp.Extensions
 
             var items = totalCount > 0
                 ? (query is IAsyncEnumerable<T>
-                    ? await query.Skip(skip).Take(validPageSize).ToListAsync()
+                    ? await query.Skip(skip).Take(validPageSize).ToListAsync(cancellationToken)
                     : query.Skip(skip).Take(validPageSize).ToList())
                 : new List<T>();
 

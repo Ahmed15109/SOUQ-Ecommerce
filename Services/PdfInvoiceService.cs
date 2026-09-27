@@ -3,11 +3,15 @@ using EcommerceApp.Models;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using EcommerceApp.Options;
+using Microsoft.Extensions.Options;
 
 namespace EcommerceApp.Services
 {
     public class PdfInvoiceService
     {
+        private readonly ShopSettings _brand;
+        public PdfInvoiceService(IOptions<ShopSettings>? settings = null) => _brand = settings?.Value ?? new ShopSettings();
         public byte[] GenerateInvoice(Order order)
         {
             var localCreatedAt = order.CreatedAt.ToCairoTime();
@@ -24,7 +28,7 @@ namespace EcommerceApp.Services
 
                     page.Header()
                         .AlignCenter()
-                        .Text("فاتورة الطلب")
+                        .Text($"{_brand.StoreName} | {_brand.EnglishName}\nفاتورة الطلب")
                         .FontSize(24)
                         .Bold()
                         .FontColor(Colors.Blue.Medium);
@@ -106,6 +110,7 @@ namespace EcommerceApp.Services
                             column.Item().AlignLeft().Column(totals =>
                             {
                                 totals.Item().Text($"المجموع الفرعي: {order.Subtotal:N2} ج.م");
+                                totals.Item().Text($"الخصم: {order.DiscountTotal:N2} ج.م");
                                 totals.Item().Text($"رسوم التوصيل: {order.DeliveryFee:N2} ج.م");
                                 totals.Item().Text($"الإجمالي: {order.Total:N2} ج.م").FontSize(14).Bold();
                             });
@@ -113,7 +118,7 @@ namespace EcommerceApp.Services
 
                     page.Footer()
                         .AlignCenter()
-                        .Text("شكرًا لتسوقكم معنا")
+                        .Text($"شكرًا لتسوقكم مع {_brand.StoreName}\n{_brand.PublicOrigin}")
                         .FontSize(10);
                 });
             });

@@ -1,78 +1,70 @@
-@using EcommerceApp.Helpers
-@model EcommerceApp.ViewModels.PagedResult<EcommerceApp.Models.Order>
-
+@using EcommerceApp.ViewModels
+@model AdminOrdersPage
 @{
     ViewData["Title"] = "إدارة الطلبات";
-    var currentStatus = ViewBag.CurrentStatus as EcommerceApp.Models.OrderStatus?;
+    var f = Model.Filter;
+    var canManageReports = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageReports)).Succeeded;
+    var canManagePayments = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageOrderPayments)).Succeeded;
+    string StatusUrl(OrderStatus? status) => Url.Action("Index", new { status, f.Customer, f.OrderNumber, from = f.From?.ToString("yyyy-MM-dd"), through = f.Through?.ToString("yyyy-MM-dd"), f.Collection, f.Promotion, f.Refund, pageSize = Model.Orders.PageSize })!;
 }
-
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h3">إدارة الطلبات (@Model.TotalCount)</h1>
-    <div class="btn-group">
-        <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-            تصفية حسب الحالة: @(currentStatus.HasValue ? currentStatus.Value.GetDisplayName() : "الكل")
-        </button>
-        <ul class="dropdown-menu">
-            <li><a class="dropdown-item" asp-action="Index">الكل</a></li>
-            <li><hr class="dropdown-divider"></li>
-            @foreach (EcommerceApp.Models.OrderStatus status in Enum.GetValues(typeof(EcommerceApp.Models.OrderStatus)))
-            {
-                <li><a class="dropdown-item" asp-action="Index" asp-route-status="@status">@status.GetDisplayName()</a></li>
-            }
-        </ul>
+<header class="page-heading">
+    <div><span class="eyebrow">العمليات</span><h1>إدارة الطلبات</h1><p>كل الطلبات في مكان واحد، من الاستلام إلى التسليم والتحصيل.</p></div>
+    @if (canManageReports) { <a class="btn btn-outline-primary" asp-controller="Reports" asp-action="Index"><i class="bi bi-bar-chart" aria-hidden="true"></i> التقارير والمبيعات</a> }
+</header>
+<partial name="_OrderAttention" />
+<nav class="status-tabs" aria-label="تصفية الطلبات حسب الحالة">
+    <a href="@StatusUrl(null)" class="status-tab @(!f.Status.HasValue ? "is-active" : "")" aria-current="@(!f.Status.HasValue ? "page" : null)">كل الطلبات <strong>@Model.StatusCounts.Values.Sum()</strong></a>
+    @foreach (var status in Enum.GetValues<OrderStatus>())
+    {
+        <a href="@StatusUrl(status)" class="status-tab @(f.Status == status ? "is-active" : "") @(status == OrderStatus.Pending ? "new-orders-tab" : "")" aria-current="@(f.Status == status ? "page" : null)">@(status == OrderStatus.Pending ? "طلبات جديدة" : status.GetDisplayName()) <strong>@Model.StatusCounts.GetValueOrDefault(status)</strong></a>
+    }
+</nav>
+<form method="get" class="surface filter-panel mb-4">
+    <input type="hidden" name="status" value="@f.Status" />
+    <div class="row g-3 align-items-end">
+        <div class="col-lg-4 col-sm-6"><label for="customer" class="form-label">العميل أو رقم الهاتف</label><input id="customer" name="customer" class="form-control" maxlength="100" value="@f.Customer" placeholder="ابحث باسم العميل أو هاتفه" /></div>
+        <div class="col-lg-2 col-sm-6"><label for="orderNumber" class="form-label">رقم الطلب</label><input id="orderNumber" name="orderNumber" class="form-control" type="number" min="1" value="@f.OrderNumber" placeholder="#" /></div>
+        <div class="col-lg-3 col-sm-6"><label for="from" class="form-label">تاريخ الإنشاء من</label><input id="from" name="from" type="date" class="form-control" value="@f.From?.ToString("yyyy-MM-dd")" min="2000-01-01" max="2100-12-31" /></div>
+        <div class="col-lg-3 col-sm-6"><label for="through" class="form-label">إلى (شاملًا)</label><input id="through" name="through" type="date" class="form-control" value="@f.Through?.ToString("yyyy-MM-dd")" min="2000-01-01" max="2100-12-31" /></div>
     </div>
-</div>
-
-<div class="card shadow-sm">
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="bg-light">
-                    <tr>
-                        <th>رقم الطلب</th>
-                        <th>العميل</th>
-                        <th>التاريخ</th>
-                        <th>الحالة</th>
-                        <th>المبلغ</th>
-                        <th>الإجراءات</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var item in Model.Items)
-                    {
-                        <tr>
-                            <td>#@item.Id</td>
-                            <td>
-                                <div class="fw-bold">@item.FullName</div>
-                                <div class="small text-muted">@item.Phone</div>
-                            </td>
-                            <td>@item.CreatedAt.ToCairoTime().ToString("yyyy/MM/dd HH:mm")</td>
-                            <td>
-                                @{
-                                    var badgeClass = item.Status switch
-                                    {
-                                        EcommerceApp.Models.OrderStatus.Pending => "bg-warning text-dark",
-                                        EcommerceApp.Models.OrderStatus.Processing => "bg-info text-dark",
-                                        EcommerceApp.Models.OrderStatus.Shipped => "bg-primary",
-                                        EcommerceApp.Models.OrderStatus.Delivered => "bg-success",
-                                        EcommerceApp.Models.OrderStatus.Canceled => "bg-danger",
-                                        _ => "bg-secondary"
-                                    };
-                                }
-                                <span class="badge @badgeClass">@item.Status.GetDisplayName()</span>
-                            </td>
-                            <td class="fw-bold">@item.Total.ToString("N2") ج.م</td>
-                            <td>
-                                <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary">
-                                    <i class="bi bi-eye"></i> عرض
-                                </a>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+    <details class="advanced-filters mt-3" open="@(f.Collection.HasValue || f.Promotion.HasValue || f.Refund.HasValue)">
+        <summary>فلاتر متقدمة <span class="text-muted small">التحصيل، العروض والاستردادات</span></summary>
+        <div class="row g-3 mt-1">
+            <div class="col-md-4"><label class="form-label" for="collection">التحصيل</label><select class="form-select" id="collection" name="collection">
+                <option value="">الكل</option><option value="Unconfirmed" selected="@(f.Collection == CollectionFilter.Unconfirmed)">غير مؤكد</option><option value="Collected" selected="@(f.Collection == CollectionFilter.Collected)">تم التحصيل</option><option value="Completed" selected="@(f.Collection == CollectionFilter.Completed)">مكتمل (تسليم وتحصيل)</option>
+            </select></div>
+            <div class="col-md-4"><label class="form-label" for="promotion">نوع العرض</label><select class="form-select" id="promotion" name="promotion">
+                <option value="">الكل</option><option value="Student" selected="@(f.Promotion == OrderPromotionFilter.Student)">طلب طالب</option><option value="Coupon" selected="@(f.Promotion == OrderPromotionFilter.Coupon)">كوبون</option><option value="None" selected="@(f.Promotion == OrderPromotionFilter.None)">بدون عرض</option>
+            </select></div>
+            <div class="col-md-4"><label class="form-label" for="refund">الاسترداد</label><select class="form-select" id="refund" name="refund">
+                <option value="">الكل</option><option value="Pending" selected="@(f.Refund == RefundState.Pending)">بانتظار الصرف</option><option value="Completed" selected="@(f.Refund == RefundState.Completed)">تم الصرف</option><option value="Voided" selected="@(f.Refund == RefundState.Voided)">ملغى</option>
+            </select></div>
         </div>
+    </details>
+    <div class="filter-actions"><span class="small text-muted">الأعداد تعكس الفلاتر الحالية</span><div class="d-flex gap-2"><a asp-action="Index" class="btn btn-outline-secondary">مسح الفلاتر</a><button class="btn btn-primary" type="submit">تطبيق الفلاتر</button></div></div>
+</form>
+<section class="surface">
+    <div class="section-heading"><h2>الطلبات <span class="text-muted small">(@Model.Orders.TotalCount)</span></h2><span class="small text-muted">الأحدث أولًا · @Model.Orders.PageSize طلبًا في الصفحة</span></div>
+    <div class="table-responsive" role="region" aria-label="قائمة الطلبات" tabindex="0">
+        <table class="table table-hover align-middle mb-0 orders-table">
+            <caption class="visually-hidden">قائمة الطلبات المطابقة للفلاتر — جميع المبالغ بالجنيه المصري</caption>
+            <thead><tr><th scope="col">الطلب / التاريخ</th><th scope="col">العميل</th><th scope="col">الإجمالي</th><th scope="col">الخصم / التوصيل</th><th scope="col">الحالة</th><th scope="col">التحصيل</th><th scope="col">العرض</th><th scope="col">التفاصيل</th></tr></thead>
+            <tbody>
+            @foreach (var order in Model.Orders.Items)
+            {
+                <tr data-order-id="@order.Id" class="@(order.Status == OrderStatus.Pending ? "order-needs-attention" : "")">
+                    <th scope="row"><a asp-action="Details" asp-route-id="@order.Id">#@order.Id</a><small class="d-block text-muted fw-normal">@order.CreatedAt.ToCairoTime().ToString("yyyy/MM/dd HH:mm")</small></th>
+                    <td class="customer-cell">@order.Customer</td><td class="money fw-bold">@order.Total.ToString("N2") <small>ج.م</small></td>
+                    <td><small class="d-block">خصم @order.Discount.ToString("N2")</small><small class="text-muted">توصيل @order.Delivery.ToString("N2")</small></td>
+                    <td><partial name="_OrderStatus" model="order.Status" /></td>
+                    <td><span class="@(order.Collected ? "text-success" : "text-muted")">@(order.Collected ? "تم التحصيل" : "غير مؤكد")</span>@if (order.Completed) { <small class="d-block text-success">مكتمل (تسليم وتحصيل)</small> } else if (order.Status == OrderStatus.Delivered && !order.Collected && !order.Legacy) { <small class="d-block text-muted">بانتظار التحصيل — غير محتسب في المبيعات</small><a class="small" asp-action="Details" asp-route-id="@order.Id" asp-fragment="@(canManagePayments ? "collection" : null)">مراجعة التحصيل</a> } else if (order.Legacy) { <small class="d-block text-muted">طلب تاريخي</small> }</td>
+                    <td>@if (order.Student) { <span class="badge badge-soft">طالب</span> } @if (order.Promotion == PromotionKind.Coupon) { <span class="badge badge-soft">كوبون @order.Coupon</span> } @if (!order.Student && order.Promotion == null) { <span class="text-muted">—</span> }</td>
+                    <td><a asp-action="Details" asp-route-id="@order.Id" class="btn btn-sm btn-outline-primary" aria-label="تفاصيل الطلب @order.Id">عرض <i class="bi bi-arrow-left" aria-hidden="true"></i></a></td>
+                </tr>
+            }
+            @if (Model.Orders.Items.Count == 0) { <tr><td colspan="8" class="empty-state"><i class="bi bi-inbox" aria-hidden="true"></i><strong>لا توجد طلبات مطابقة</strong><span>جرّب تغيير الفترة أو مسح الفلاتر.</span></td></tr> }
+            </tbody>
+        </table>
     </div>
-</div>
-
-<partial name="_Pagination" model="Model" />
+</section>
+<partial name="_Pagination" model="Model.Orders" />

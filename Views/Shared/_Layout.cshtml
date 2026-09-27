@@ -4,19 +4,32 @@
 @inject ICartService CartService
 @inject IFavoritesService FavoritesService
 @inject IOptions<EcommerceApp.Options.ShopSettings> ShopOptions
+@{ var adminPage = string.Equals(ViewContext.RouteData.Values["area"]?.ToString(), "Admin", StringComparison.OrdinalIgnoreCase); }
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - @ShopOptions.Value.StoreName</title>
+    <meta name="description" content="@ShopOptions.Value.Description" />
+    <meta property="og:site_name" content="@ShopOptions.Value.EnglishName" />
+    <meta property="og:title" content="@ViewData["Title"] - @ShopOptions.Value.StoreName" />
+    <meta property="og:description" content="@ShopOptions.Value.Description" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="@ShopOptions.Value.FaviconPath" />
+    @if (User.Identity?.IsAuthenticated != true && !Context.Request.Path.StartsWithSegments("/Account"))
+    {
+        <link rel="canonical" href="@(ShopOptions.Value.PublicOrigin.TrimEnd('/') + Context.Request.PathBase + Context.Request.Path)" />
+    }
+    else { <meta name="robots" content="noindex,nofollow" /> }
 
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.rtl.min.css" />
     <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 
-<body class="d-flex flex-column min-vh-100">
+<body class="d-flex flex-column min-vh-100 @(adminPage ? "admin-page" : "store-page")">
+    <a href="#main-content" class="skip-link">انتقل إلى المحتوى</a>
     @{
         var favoritesCount = Context?.Session != null
             ? await FavoritesService.GetFavoriteCountAsync(User, Context.Session)
@@ -28,7 +41,7 @@
         if (User.Identity?.IsAuthenticated == true)
         {
             var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-            var isAdmin = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.SuperAdmin);
+            var isAdmin = AppRoles.IsOrderStaff(User);
             notificationCount = await NotificationService.GetUnreadCountAsync(userId, isAdmin);
         }
     }
@@ -67,26 +80,34 @@
     <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm sticky-top py-3">
         <div class="container">
             <a class="navbar-brand fw-bold fs-3 text-primary" asp-area="" asp-controller="Home" asp-action="Index">
-                <i class="bi bi-bag-heart-fill me-2"></i>@ShopOptions.Value.StoreName
+                <img src="@ShopOptions.Value.LogoPath" asp-append-version="true" alt="@ShopOptions.Value.StoreName" width="130" height="32" class="me-2" />
             </a>
 
+            @if (AppRoles.IsOrderStaff(User))
+            {
+                <a class="staff-mobile-bell d-lg-none" asp-area="Admin" asp-controller="Notifications" asp-action="Index" aria-label="الإشعارات: @notificationCount غير مقروءة" data-notification-count="@notificationCount" data-staff-bell>
+                    <i class="bi bi-bell" aria-hidden="true"></i><span class="staff-notification-badge" data-staff-unread hidden="@(notificationCount == 0)">@notificationCount</span>
+                </a>
+            }
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse"
-                    aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
+                    aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="فتح قائمة المتجر">
                 <span class="navbar-toggler-icon"></span>
             </button>
 
-            <div class="navbar-collapse collapse">
+            <div class="navbar-collapse collapse" id="navbarSupportedContent">
                 <form asp-area="" asp-controller="Products" asp-action="Index" method="get"
-                      class="d-flex mx-auto my-2 my-lg-0 w-50 position-relative">
+                      class="d-flex mx-auto my-2 my-lg-0 position-relative storefront-search">
                     <input class="form-control rounded-pill ps-4 pe-5 bg-light border-0" type="search"
                            name="search" value="@ViewData["Search"]" maxlength="100"
-                           placeholder="ابحث عن المنتجات..." aria-label="Search">
-                    <button class="btn position-absolute top-50 end-0 translate-middle-y me-2 text-muted" type="submit">
+                           placeholder="ابحث عن المنتجات..." aria-label="ابحث عن المنتجات">
+                    <button class="btn position-absolute top-50 end-0 translate-middle-y me-2 text-muted" type="submit" aria-label="بحث">
                         <i class="bi bi-search"></i>
                     </button>
                 </form>
 
                 <ul class="navbar-nav mb-2 mb-lg-0 align-items-center ms-auto">
+                    @if (AppRoles.IsOrderStaff(User))
+                    { <li class="nav-item"><a class="nav-link text-primary" asp-area="Admin" asp-controller="Home" asp-action="Index">الإدارة</a></li> }
                     <li class="nav-item d-flex align-items-center me-3 gap-2">
                          @if (User.Identity?.IsAuthenticated == true)
                         {
@@ -97,15 +118,15 @@
                                         var fullName = User.FindFirst(System.Security.Claims.ClaimTypes.GivenName)?.Value;
                                         if (string.IsNullOrEmpty(fullName))
                                         {
-                                            fullName = User.Identity?.Name?.Split('@')[0] ?? "User";
+                                            fullName = User.Identity?.Name?.Split('@')[0] ?? "عميل";
                                         }
                                     }
-                                    أهلاً، @fullName
+                                    أهلاً، @ArabicDisplay.PersonName(fullName)
                                 </a>
                                 <ul class="dropdown-menu dropdown-menu-end">
-                                    <li><a class="dropdown-item" asp-controller="Orders" asp-action="Index">طلباتي</a></li>
-                                    <li><a class="dropdown-item" asp-controller="Addresses" asp-action="Index">عناويني</a></li>
-                                    <li><a class="dropdown-item" asp-controller="Account" asp-action="Security">أمان الحساب</a></li>
+                                    <li><a class="dropdown-item" asp-area="" asp-controller="Orders" asp-action="Index">طلباتي</a></li>
+                                    <li><a class="dropdown-item" asp-area="" asp-controller="Students" asp-action="Index">برنامج الطلاب</a></li>
+                                    <li><a class="dropdown-item" asp-area="" asp-controller="Addresses" asp-action="Index">عناويني</a></li>
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
                                         <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="px-2">
@@ -124,21 +145,16 @@
                     @if (User.Identity?.IsAuthenticated == true)
                     {
                         <li class="nav-item me-3">
-                            @if (User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.SuperAdmin))
+                            @if (AppRoles.IsOrderStaff(User))
                             {
-                                <a class="nav-link position-relative fs-5 text-dark" asp-area="Admin" asp-controller="Notifications" asp-action="Index">
-                                    <i class="bi bi-bell"></i>
-                                    @if (notificationCount > 0)
-                                    {
-                                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-warning text-dark" style="font-size: 0.6rem;">
-                                            @notificationCount
-                                        </span>
-                                    }
+                                <a class="nav-link position-relative fs-5 text-dark" asp-area="Admin" asp-controller="Notifications" asp-action="Index" aria-label="الإشعارات: @notificationCount غير مقروءة" data-notification-count="@notificationCount" data-staff-bell data-order-summary-url="@Url.Action("Summary", "Notifications", new { area = "Admin" })">
+                                    <i class="bi bi-bell" aria-hidden="true"></i>
+                                    <span class="staff-notification-badge" data-staff-unread hidden="@(notificationCount == 0)">@notificationCount</span>
                                 </a>
                             }
                             else
                             {
-                                <a class="nav-link position-relative fs-5 text-dark" asp-controller="Notifications" asp-action="Index">
+                                <a class="nav-link position-relative fs-5 text-dark" asp-area="" asp-controller="Notifications" asp-action="Index" aria-label="الإشعارات" data-notification-count="@notificationCount">
                                     <i class="bi bi-bell"></i>
                                     @if (notificationCount > 0)
                                     {
@@ -153,7 +169,7 @@
 
                     <li class="nav-item me-3">
                         <a class="nav-link position-relative fs-5 text-dark"
-                           asp-area="" asp-controller="Favorites" asp-action="Index">
+                           asp-area="" asp-controller="Favorites" asp-action="Index" aria-label="المفضلة">
                             <i class="bi bi-heart"></i>
                             <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.6rem;">
                                 @favoritesCount
@@ -163,7 +179,7 @@
 
                     <li class="nav-item">
                         <a class="nav-link position-relative fs-5 text-dark"
-                           asp-area="" asp-controller="Cart" asp-action="Index">
+                           asp-area="" asp-controller="Cart" asp-action="Index" aria-label="سلة التسوق">
                             <i class="bi bi-cart3"></i>
                             <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-primary" style="font-size: 0.6rem;">
                                 @cartCount
@@ -175,8 +191,10 @@
         </div>
     </nav>
 
-    <main role="main" class="flex-fill">
-        <div class="container py-3">
+    <main class="flex-fill">
+        <div class="@(adminPage ? "admin-shell" : "container py-3")">
+            @if (adminPage) { <partial name="_AdminNavigation" /> }
+            <div id="main-content" class="@(adminPage ? "admin-content" : "store-content")" tabindex="-1">
             @if (TempData["Error"] is string layoutError)
             {
                 <div class="alert alert-danger" role="alert">@layoutError</div>
@@ -186,6 +204,7 @@
                 <div class="alert alert-success" role="status">@layoutMessage</div>
             }
             @RenderBody()
+            </div>
         </div>
     </main>
 
@@ -203,12 +222,12 @@
                     <h6 class="text-dark fw-bold mb-3">التسوق</h6>
                     <ul class="list-unstyled small">
                         <li class="footer-link-item">
-                            <a asp-area="" asp-controller="Products" asp-action="Index" asp-route-categoryId="1"
-                               class="text-decoration-none text-muted">خضروات</a>
+                            <a asp-area="" asp-controller="Home" asp-action="Index" asp-fragment="categories"
+                               class="text-decoration-none text-muted">تصفح الأقسام</a>
                         </li>
                         <li class="footer-link-item">
-                            <a asp-area="" asp-controller="Products" asp-action="Index" asp-route-categoryId="2"
-                               class="text-decoration-none text-muted">بقالة</a>
+                            <a asp-area="" asp-controller="Products" asp-action="Index"
+                               class="text-decoration-none text-muted">كل المنتجات</a>
                         </li>
                         <li class="footer-link-item">
                             <a asp-area="" asp-controller="PharmacyRequests" asp-action="Create"
@@ -227,24 +246,13 @@
                                    class="text-decoration-none text-muted">اتصل بنا</a>
                             </li>
                         }
-                        @if (User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.SuperAdmin))
-                        {
-                            <li class="footer-link-item"><a asp-area="Admin" asp-controller="Home" asp-action="Index" class="text-decoration-none text-primary fw-bold">لوحة التحكم</a></li>
-                            <li class="footer-link-item"><a asp-area="Admin" asp-controller="Orders" asp-action="Index" class="text-decoration-none text-muted">إدارة الطلبات</a></li>
-                            <li class="footer-link-item"><a asp-area="Admin" asp-controller="Categories" asp-action="Index" class="text-decoration-none text-muted">الأقسام</a></li>
-                            <li class="footer-link-item"><a asp-area="Admin" asp-controller="Products" asp-action="Index" class="text-decoration-none text-muted">المنتجات</a></li>
-                        }
-                        @if (User.IsInRole(AppRoles.SuperAdmin))
-                        {
-                            <li class="footer-link-item"><a asp-area="Admin" asp-controller="AdminUsers" asp-action="Index" class="text-decoration-none text-danger fw-bold">إدارة المسؤولين</a></li>
-                        }
                     </ul>
                 </div>
 
                 @if (!string.IsNullOrWhiteSpace(ShopOptions.Value.WhatsAppChannelUrl))
                 {
                 <div class="col-md-4 mb-3 footer-whatsapp-cta">
-                    <h6 class="text-dark fw-bold mb-2">كوميونتي واتساب</h6>
+                    <h6 class="text-dark fw-bold mb-2">مجتمع واتساب</h6>
                     <p class="small text-muted mb-3">عروض وتنبيهات فورية – تواصل مباشر</p>
                     <a href="@ShopOptions.Value.WhatsAppChannelUrl" target="_blank" rel="noopener noreferrer"
                        class="btn btn-whatsapp w-100 d-flex align-items-center justify-content-center gap-2 py-2">
@@ -270,8 +278,10 @@
     </div>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <div id="cart-feedback" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (AppRoles.IsOrderStaff(User)) { <script src="~/js/order-notifications.js" asp-append-version="true"></script> }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

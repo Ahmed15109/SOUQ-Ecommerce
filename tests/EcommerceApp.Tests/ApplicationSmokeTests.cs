@@ -36,6 +36,20 @@ public sealed class ApplicationSmokeTests : IClassFixture<TestWebApplicationFact
         Assert.DoesNotContain("images.unsplash.com", html);
         Assert.DoesNotContain("EcommerceApp.styles.css", html);
         Assert.Contains("سياسة الخصوصية", html);
+        Assert.DoesNotContain("جوجل", html);
+    }
+
+    [Fact]
+    public async Task DynamicResponse_IsPrivateAndNotCacheable()
+    {
+        using (var firstResponse = await _client.GetAsync("/"))
+            Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+
+        using var response = await _client.GetAsync("/");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("private", response.Headers.CacheControl?.ToString());
+        Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
     }
 
     [Theory]
@@ -80,14 +94,14 @@ public sealed class ApplicationSmokeTests : IClassFixture<TestWebApplicationFact
     }
 
     [Fact]
-    public async Task GoogleLogin_IsHiddenWhenCredentialsAreAbsent()
+    public async Task Login_RendersOnlyEmailPassword()
     {
         using var response = await _client.GetAsync("/Account/Login");
         var html = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.DoesNotContain("المتابعة باستخدام Google", html);
-        Assert.DoesNotContain("Authentication/ExternalLogin", html);
+        Assert.DoesNotContain("المتابعة باستخدام جوجل", html);
+        Assert.DoesNotContain("/Account/ExternalLogin", html);
     }
 
     [Theory]

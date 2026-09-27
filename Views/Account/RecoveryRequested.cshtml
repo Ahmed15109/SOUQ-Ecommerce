@@ -3,6 +3,8 @@
 }
 <div class="container py-5 text-center">
     <div class="alert alert-info">
-        إذا كان البريد مسجلًا ومؤكدًا، فسيصلك رابط إعادة تعيين كلمة المرور.
+        تم استلام طلبك. إذا كان البريد مسجلًا ومؤكدًا ونجح إرسال الرسالة، فسيصلك رابط إعادة التعيين. إذا لم تصلك الرسالة، تحقق من البريد غير المرغوب فيه أو حاول لاحقًا؛ قد تكون خدمة البريد غير متاحة.
     </div>
+    <a asp-action="ResendConfirmation" class="btn btn-outline-primary">تأكيد البريد أولًا</a>
+    <a asp-action="Login" class="btn btn-primary">تسجيل الدخول</a>
 </div>

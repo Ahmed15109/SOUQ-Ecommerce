@@ -1,0 +1,17 @@
+@model EcommerceApp.ViewModels.CommerceReport
+@{ var period = ViewData["Period"] as string ?? "day"; }
+<section class="surface period-panel mb-4" aria-label="الفترة الزمنية للتقرير">
+    <div class="section-heading"><div><span class="eyebrow">الفترة المحددة</span><p class="mb-0 fw-bold"><time>@Model.From.ToString("yyyy/MM/dd")</time> — <time>@Model.Through.ToString("yyyy/MM/dd")</time></p></div></div>
+    <nav class="period-presets" aria-label="فترات التقرير">
+        @foreach (var option in new[] { ("day", "اليوم"), ("week", "هذا الأسبوع"), ("month", "هذا الشهر"), ("year", "هذه السنة") })
+        { <a asp-action="@ViewContext.RouteData.Values["action"]" asp-route-period="@option.Item1" class="period-link @(period == option.Item1 ? "is-active" : "")" aria-current="@(period == option.Item1 ? "page" : null)">@option.Item2</a> }
+    </nav>
+    <details class="custom-period" open="@(period == "custom")"><summary>فترة مخصصة</summary>
+        <form method="get" class="row g-3 align-items-end mt-1"><input type="hidden" name="period" value="custom" />
+            <div class="col-sm-4"><label class="form-label" for="report-from">من</label><input id="report-from" name="from" type="date" class="form-control" value="@Model.From.ToString("yyyy-MM-dd")" min="2000-01-01" max="2100-12-31" required /></div>
+            <div class="col-sm-4"><label class="form-label" for="report-through">إلى (شاملًا)</label><input id="report-through" name="through" type="date" class="form-control" value="@Model.Through.ToString("yyyy-MM-dd")" min="2000-01-01" max="2100-12-31" required /></div>
+            <div class="col-sm-4"><button class="btn btn-primary w-100" type="submit">عرض الفترة</button></div>
+            <p class="small text-muted mb-0">حتى 367 يومًا. يبدأ الأسبوع يوم الاثنين.</p>
+        </form>
+    </details>
+</section>

@@ -4,9 +4,12 @@ namespace EcommerceApp.Areas.Admin.ViewModels
 {
     public class CreateAdminUserViewModel
     {
+        [Required, RegularExpression("^(Admin|OperationsAdmin|OrderOperations)$", ErrorMessage = "اختر صلاحية متاحة.")]
+        public string Role { get; set; } = EcommerceApp.Helpers.AppRoles.OperationsAdmin;
+
         [Required]
         [MaxLength(100)]
-        [Display(Name = "Full Name")]
+        [Display(Name = "الاسم الكامل")]
         public string FullName { get; set; } = string.Empty;
 
         [Required]
@@ -19,8 +22,8 @@ namespace EcommerceApp.Areas.Admin.ViewModels
         public string Password { get; set; } = string.Empty;
 
         [DataType(DataType.Password)]
-        [Display(Name = "Confirm password")]
-        [Compare("Password", ErrorMessage = "The password and confirmation password do not match.")]
+        [Display(Name = "تأكيد كلمة المرور")]
+        [Compare("Password", ErrorMessage = "كلمة المرور وتأكيدها غير متطابقين.")]
         public string ConfirmPassword { get; set; } = string.Empty;
     }
 }

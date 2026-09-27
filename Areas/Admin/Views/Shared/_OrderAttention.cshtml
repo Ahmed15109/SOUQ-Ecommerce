@@ -1,0 +1,16 @@
+@inject EcommerceApp.Services.AdminOrderQuery OrderQuery
+@{
+    var attentionCounts = ViewData["StatusCounts"] as Dictionary<OrderStatus, int>
+        ?? await OrderQuery.StatusCountsAsync(Context.RequestAborted);
+}
+<section class="order-attention mb-4" aria-label="طلبات تحتاج إلى متابعة" data-order-summary>
+    <a class="attention-card attention-new" asp-area="Admin" asp-controller="Orders" asp-action="Index" asp-route-status="Pending">
+        <span><i class="bi bi-bag-plus" aria-hidden="true"></i> طلبات جديدة</span>
+        <strong data-status-count="pending">@attentionCounts.GetValueOrDefault(OrderStatus.Pending)</strong>
+        <small data-pending-message>@(attentionCounts.GetValueOrDefault(OrderStatus.Pending) > 0 ? "بانتظار المراجعة والتأكيد" : "لا توجد طلبات جديدة")</small>
+    </a>
+    <a class="attention-card" asp-area="Admin" asp-controller="Orders" asp-action="Index" asp-route-status="Processing"><span>قيد التجهيز</span><strong data-status-count="processing">@attentionCounts.GetValueOrDefault(OrderStatus.Processing)</strong><small>متابعة التجهيز للشحن</small></a>
+    <a class="attention-card" asp-area="Admin" asp-controller="Orders" asp-action="Index" asp-route-status="Shipped"><span>متابعة التوصيل</span><strong data-status-count="shipped">@attentionCounts.GetValueOrDefault(OrderStatus.Shipped)</strong><small>بانتظار تأكيد التسليم</small></a>
+    <a class="attention-card" asp-area="Admin" asp-controller="Orders" asp-action="Index" asp-route-status="FailedDelivery"><span>تعذر التسليم</span><strong data-status-count="failedDelivery">@attentionCounts.GetValueOrDefault(OrderStatus.FailedDelivery)</strong><small>يحتاج إلى متابعة مع العميل</small></a>
+</section>
+<p class="small text-muted" data-order-refresh-status role="status" aria-live="polite">تتحدث الأعداد تلقائيًا كل نصف دقيقة.</p>

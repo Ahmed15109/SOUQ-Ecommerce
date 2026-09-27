@@ -1,0 +1,13 @@
+@model EcommerceApp.ViewModels.PagedResult<EcommerceApp.ViewModels.CouponCustomerUsage>
+@{ ViewData["Title"] = "استخدام الكوبون لكل عميل"; }
+<h1 class="h3">استخدام الكوبون @ViewData["Code"] لكل عميل</h1>
+<p>إجماليات عمر الكوبون. تظهر حسابات العملاء بترقيم داخل القائمة لحماية الخصوصية. المبيعات بعد الخصم وقبل الاستردادات، دون التوصيل. يحتفظ الاستخدام المكتمل بحصته بعد الاسترداد.</p>
+<a asp-action="Edit" asp-route-id="@ViewData["CouponId"]">الشروط والتعديل</a>
+<div class="table-responsive"><table class="table"><thead><tr><th>العميل</th><th>محجوز</th><th>مستهلك</th><th>محرر</th><th>طلبات مكتملة</th><th>المبيعات</th><th>الخصومات</th></tr></thead><tbody>
+@{ var customerNumber = (Model.PageNumber - 1) * Model.PageSize; }
+@foreach (var row in Model.Items)
+{ <tr><td>عميل @(++customerNumber)</td><td>@row.Reserved</td><td>@row.Consumed</td><td>@row.Released</td><td>@row.CompletedOrders</td><td>@row.MerchandiseSales.ToString("N2")</td><td>@row.Discounts.ToString("N2")</td></tr> }
+@if (Model.Items.Count == 0) { <tr><td colspan="7" class="empty-state">لم يُستخدم هذا الكوبون بعد.</td></tr> }
+</tbody></table></div>
+@if (Model.HasPreviousPage) { <a asp-action="Usage" asp-route-id="@ViewData["CouponId"]" asp-route-page="@(Model.PageNumber - 1)">السابق</a> }
+@if (Model.HasNextPage) { <a asp-action="Usage" asp-route-id="@ViewData["CouponId"]" asp-route-page="@(Model.PageNumber + 1)">التالي</a> }

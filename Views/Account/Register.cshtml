@@ -31,19 +31,20 @@
                         </div>
 
                         <div class="form-floating mb-3">
-                            <input asp-for="PhoneNumber" class="form-control" placeholder="Phone Number" />
+                            <input asp-for="PhoneNumber" class="form-control" placeholder="رقم الهاتف" />
                             <label asp-for="PhoneNumber"></label>
                             <span asp-validation-for="PhoneNumber" class="text-danger"></span>
                         </div>
 
                         <div class="form-floating mb-3">
-                            <input asp-for="Password" class="form-control" placeholder="Password" />
+                            <partial name="_PasswordRequirements" />
+                            <input aria-describedby="password-requirements" asp-for="Password" class="form-control" placeholder="كلمة المرور" />
                             <label asp-for="Password"></label>
                             <span asp-validation-for="Password" class="text-danger"></span>
                         </div>
 
                         <div class="form-floating mb-3">
-                            <input asp-for="ConfirmPassword" class="form-control" placeholder="Confirm Password" />
+                            <input asp-for="ConfirmPassword" class="form-control" placeholder="تأكيد كلمة المرور" />
                             <label asp-for="ConfirmPassword"></label>
                             <span asp-validation-for="ConfirmPassword" class="text-danger"></span>
                         </div>
@@ -53,24 +54,6 @@
                         </div>
                     </form>
 
-                    @if (ViewData["GoogleEnabled"] as bool? == true)
-                    {
-                    <div class="d-flex align-items-center my-3">
-                        <hr class="flex-grow-1" />
-                        <span class="mx-2 text-muted small">أو</span>
-                        <hr class="flex-grow-1" />
-                    </div>
-
-                    <form asp-action="ExternalLogin" asp-controller="Account" method="post">
-                        <input type="hidden" name="provider" value="Google" />
-                        <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
-                        @Html.AntiForgeryToken()
-                        <button type="submit" class="btn btn-outline-dark btn-lg w-100 d-flex align-items-center justify-content-center gap-2">
-                            <i class="bi bi-google" aria-hidden="true"></i>
-                            المتابعة باستخدام  Google
-                        </button>
-                    </form>
-                    }
 
                     <div class="text-center mt-4">
                         <p class="mb-0">لديك حساب بالفعل؟ <a asp-action="Login" asp-route-returnUrl="@ViewData["ReturnUrl"]" class="text-decoration-none fw-bold">سجل الدخول هنا</a></p>

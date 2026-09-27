@@ -1,0 +1,31 @@
+@model EcommerceApp.ViewModels.StudentPage
+@using EcommerceApp.Models
+@inject Microsoft.Extensions.Options.IOptions<EcommerceApp.Options.StudentSettings> StudentSettings
+@{ ViewData["Title"] = "برنامج الطلاب"; }
+<h1 class="h3">برنامج الطلاب</h1>
+<p>خصم 10% على المنتجات قبل التوصيل لعشرة طلبات مكتملة. التوصيل ثابت 15 ج.م. الكوبون يحل محل خصم الطلاب.</p>
+@if (Model.Identity != null)
+{
+    <div class="alert alert-info">@(Model.Identity.IsVerified ? "هوية موثقة" : "الاستفادة موقوفة") — محجوز: @Model.Reserved — مستهلك: @Model.Consumed — متبقي: @Model.Remaining</div>
+    <p>الاسترداد الكامل للمنتجات يعيد استخدامًا واحدًا مرة واحدة. الاسترداد الجزئي أو استرداد التوصيل لا يعيد الاستخدام.</p>
+}
+else if (!Model.Applications.Any(x => x.State == VerificationState.Pending))
+{
+    <form asp-action="Submit" method="post" enctype="multipart/form-data" class="card card-body">
+        <label for="studentNumber" class="form-label">رقم الطالب كما يظهر على البطاقة</label>
+        <input id="studentNumber" name="StudentNumber" class="form-control" maxlength="100" required autocomplete="off" />
+        <label for="studentDocument" class="form-label mt-3">صورة البطاقة (JPG / PNG / WebP، حتى 5 ميجابايت)</label>
+        <input id="studentDocument" name="Document" type="file" accept="image/jpeg,image/png,image/webp" class="form-control" required />
+        <p class="small text-muted mt-3">المراجعة يدوية والصورة خاصة. تحذف بعد @StudentSettings.Value.EvidenceRetentionDays يومًا من القرار، ما لم يلزم الاحتفاظ بها لنزاع أو تحقيق احتيال أو التزام قانوني.</p>
+        <button class="btn btn-primary">إرسال للمراجعة</button>
+    </form>
+}
+<h2 class="h5 mt-4">طلبات التحقق</h2>
+@foreach (var application in Model.Applications)
+{
+    <div class="card card-body mb-2">
+        <p>طلب #@application.Id — @(application.State == VerificationState.Pending ? "قيد المراجعة" : application.State == VerificationState.Approved ? "مقبول" : "مرفوض")</p>
+        <p>@application.DecisionReason</p>
+        @if (application.DocumentKey != null) { <a asp-action="Document" asp-route-id="@application.Id">تنزيل المستند الخاص</a> }
+    </div>
+}

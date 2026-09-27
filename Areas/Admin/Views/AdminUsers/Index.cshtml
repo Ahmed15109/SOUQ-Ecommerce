@@ -1,5 +1,5 @@
 
-@model EcommerceApp.ViewModels.PagedResult<EcommerceApp.Models.ApplicationUser>
+@model EcommerceApp.ViewModels.PagedResult<EcommerceApp.Areas.Admin.ViewModels.AdminUserListItem>
 
 @{
     ViewData["Title"] = "إدارة المسؤولين";
@@ -27,9 +27,9 @@
                 <tbody>
                     @foreach (var user in Model.Items)
                     {
-                        <tr>
-                            <td class="ps-4 fw-bold">@user.Email</td>
-                             <td><span class="badge bg-success rounded-pill">مسؤول</span></td>
+                        <tr data-admin-user-id="@user.Id">
+                            <td class="ps-4"><strong>@user.Email</strong><small class="d-block text-muted">@user.FullName</small></td>
+                            <td><span class="badge bg-success rounded-pill">@(user.Role switch { AppRoles.OperationsAdmin => "مسؤول العمليات", AppRoles.OrderOperations => "مسؤول الطلبات", _ => "مسؤول المتجر" })</span></td>
                             <td>
                                 @if (user.LockoutEnd > DateTimeOffset.UtcNow)
                                 {

@@ -1,214 +1,69 @@
 using EcommerceApp.Data;
+using EcommerceApp.Authorization;
 using EcommerceApp.Helpers;
 using EcommerceApp.Models;
+using EcommerceApp.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
-namespace EcommerceApp.Areas.Admin.Controllers
+namespace EcommerceApp.Areas.Admin.Controllers;
+
+[Area("Admin")]
+[Authorize(Policy = AppPermissions.ManageInventory)]
+public class ProductWeightTiersController(AppDbContext context, ProductWeightTierService tiers) : Controller
 {
-    [Area("Admin")]
-    [Authorize(Roles = AppRoles.AdminOrSuperAdmin)]
-    public class ProductWeightTiersController : Controller
+    public async Task<IActionResult> Index(int productId)
     {
-        private readonly AppDbContext _context;
+        var product = await context.Products.AsNoTracking().Include(p => p.WeightTiers).SingleOrDefaultAsync(p => p.Id == productId);
+        if (product == null) return NotFound();
+        ViewData["Product"] = product;
+        return View(product.WeightTiers.OrderBy(t => t.FromKg).ToList());
+    }
 
-        public ProductWeightTiersController(AppDbContext context)
+    public async Task<IActionResult> Create(int productId)
+    {
+        var product = await context.Products.AsNoTracking().SingleOrDefaultAsync(p => p.Id == productId);
+        if (product == null || product.SellingMode != SellingMode.ByWeight) return NotFound();
+        ViewData["Product"] = product;
+        return View(new ProductWeightTier { ProductId = productId });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> Create([Bind("ProductId,FromKg,ToKg,PricePerKg")] ProductWeightTier input) => Save(input, true);
+
+    public async Task<IActionResult> Edit(int id)
+    {
+        var tier = await context.ProductWeightTiers.AsNoTracking().Include(t => t.Product).SingleOrDefaultAsync(t => t.Id == id);
+        if (tier == null) return NotFound();
+        ViewData["Product"] = tier.Product;
+        return View(tier);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> Edit(int id, [Bind("Id,ProductId,FromKg,ToKg,PricePerKg,RowVersion")] ProductWeightTier input) =>
+        id == input.Id ? Save(input, false) : Task.FromResult<IActionResult>(NotFound());
+
+    private async Task<IActionResult> Save(ProductWeightTier input, bool creating)
+    {
+        if (ModelState.IsValid)
         {
-            _context = context;
-        }
-
-        public async Task<IActionResult> Index(int productId)
-        {
-            var product = await _context.Products
-                .AsNoTracking()
-                .Include(item => item.WeightTiers)
-                .SingleOrDefaultAsync(item => item.Id == productId);
-
-            if (product == null)
-            {
-                return NotFound();
-            }
-
-            ViewData["Product"] = product;
-            return View(product.WeightTiers.OrderBy(tier => tier.FromKg).ToList());
-        }
-
-        public async Task<IActionResult> Create(int productId)
-        {
-            var product = await _context.Products.AsNoTracking().SingleOrDefaultAsync(item => item.Id == productId);
-            if (product == null || product.SellingMode != SellingMode.ByWeight)
-            {
-                return NotFound();
-            }
-
-            ViewData["Product"] = product;
-            return View(new ProductWeightTier { ProductId = productId });
-        }
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(
-            [Bind("ProductId,FromKg,ToKg,PricePerKg")] ProductWeightTier tier)
-        {
-            await ValidateTierAsync(tier);
-            if (!ModelState.IsValid)
-            {
-                ViewData["Product"] = await _context.Products.AsNoTracking()
-                    .SingleOrDefaultAsync(product => product.Id == tier.ProductId);
-                return View(tier);
-            }
-
-            _context.ProductWeightTiers.Add(tier);
             try
             {
-                await _context.SaveChangesAsync();
+                await tiers.SaveAsync(input, creating, HttpContext.RequestAborted);
+                return RedirectToAction(nameof(Index), new { productId = input.ProductId });
             }
-            catch (DbUpdateException)
-            {
-                _context.Entry(tier).State = EntityState.Detached;
-                if (!await ExactTierExistsAsync(tier))
-                {
-                    throw;
-                }
-
-                ModelState.AddModelError(string.Empty, "توجد شريحة بالنطاق نفسه بالفعل.");
-                ViewData["Product"] = await _context.Products.AsNoTracking()
-                    .SingleOrDefaultAsync(product => product.Id == tier.ProductId);
-                return View(tier);
-            }
-
-            return RedirectToAction(nameof(Index), new { productId = tier.ProductId });
+            catch (CommerceRuleException error) { ModelState.AddModelError("", error.Message); }
+            catch (DbUpdateConcurrencyException) { ModelState.AddModelError("", "تم تعديل السعر. أعد تحميل الصفحة وحاول مرة أخرى."); }
         }
+        ViewData["Product"] = await context.Products.AsNoTracking().SingleOrDefaultAsync(p => p.Id == input.ProductId);
+        return View(creating ? "Create" : "Edit", input);
+    }
 
-        public async Task<IActionResult> Edit(int id)
-        {
-            var tier = await _context.ProductWeightTiers
-                .AsNoTracking()
-                .Include(item => item.Product)
-                .SingleOrDefaultAsync(item => item.Id == id);
-
-            if (tier == null)
-            {
-                return NotFound();
-            }
-
-            ViewData["Product"] = tier.Product;
-            return View(tier);
-        }
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(
-            int id,
-            [Bind("Id,ProductId,FromKg,ToKg,PricePerKg,RowVersion")] ProductWeightTier input)
-        {
-            if (id != input.Id)
-            {
-                return NotFound();
-            }
-
-            var tier = await _context.ProductWeightTiers.SingleOrDefaultAsync(item => item.Id == id);
-            if (tier == null || tier.ProductId != input.ProductId)
-            {
-                return NotFound();
-            }
-
-            await ValidateTierAsync(input, id);
-            if (!ModelState.IsValid)
-            {
-                ViewData["Product"] = await _context.Products.AsNoTracking()
-                    .SingleOrDefaultAsync(product => product.Id == input.ProductId);
-                return View(input);
-            }
-
-            _context.Entry(tier).Property(item => item.RowVersion).OriginalValue = input.RowVersion;
-            tier.FromKg = input.FromKg;
-            tier.ToKg = input.ToKg;
-            tier.PricePerKg = input.PricePerKg;
-
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                ModelState.AddModelError(string.Empty, "تم تعديل شريحة السعر بواسطة مستخدم آخر.");
-                ViewData["Product"] = await _context.Products.AsNoTracking()
-                    .SingleOrDefaultAsync(product => product.Id == input.ProductId);
-                return View(input);
-            }
-            catch (DbUpdateException)
-            {
-                if (!await ExactTierExistsAsync(input, id))
-                {
-                    throw;
-                }
-
-                ModelState.AddModelError(string.Empty, "توجد شريحة بالنطاق نفسه بالفعل.");
-                ViewData["Product"] = await _context.Products.AsNoTracking()
-                    .SingleOrDefaultAsync(product => product.Id == input.ProductId);
-                return View(input);
-            }
-
-            return RedirectToAction(nameof(Index), new { productId = input.ProductId });
-        }
-
-        [HttpPost, ActionName("Delete")]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> DeleteConfirmed(int id)
-        {
-            var tier = await _context.ProductWeightTiers.SingleOrDefaultAsync(item => item.Id == id);
-            if (tier == null)
-            {
-                return NotFound();
-            }
-
-            var productId = tier.ProductId;
-            _context.ProductWeightTiers.Remove(tier);
-            await _context.SaveChangesAsync();
-            return RedirectToAction(nameof(Index), new { productId });
-        }
-
-        private async Task ValidateTierAsync(ProductWeightTier tier, int? excludedId = null)
-        {
-            var product = await _context.Products.AsNoTracking()
-                .SingleOrDefaultAsync(item => item.Id == tier.ProductId);
-
-            if (product == null || product.SellingMode != SellingMode.ByWeight)
-            {
-                ModelState.AddModelError(nameof(ProductWeightTier.ProductId), "المنتج غير موجود أو لا يباع بالوزن.");
-                return;
-            }
-
-            if (tier.FromKg >= tier.ToKg)
-            {
-                ModelState.AddModelError(nameof(ProductWeightTier.ToKg), "الوزن النهائي يجب أن يزيد عن الوزن الابتدائي.");
-            }
-
-            if (product.MinKg.HasValue && tier.FromKg < product.MinKg.Value ||
-                product.MaxKg.HasValue && tier.ToKg > product.MaxKg.Value)
-            {
-                ModelState.AddModelError(string.Empty, "شريحة السعر يجب أن تقع داخل نطاق وزن المنتج.");
-            }
-
-            var overlaps = await _context.ProductWeightTiers.AnyAsync(existing =>
-                existing.ProductId == tier.ProductId &&
-                existing.Id != excludedId &&
-                existing.FromKg < tier.ToKg &&
-                tier.FromKg < existing.ToKg);
-
-            if (overlaps)
-            {
-                ModelState.AddModelError(string.Empty, "تتداخل شريحة السعر مع شريحة موجودة.");
-            }
-        }
-
-        private Task<bool> ExactTierExistsAsync(ProductWeightTier tier, int? excludedId = null) =>
-            _context.ProductWeightTiers.AsNoTracking().AnyAsync(existing =>
-                existing.ProductId == tier.ProductId &&
-                existing.Id != excludedId &&
-                existing.FromKg == tier.FromKg &&
-                existing.ToKg == tier.ToKg);
+    [HttpPost, ActionName("Delete"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteConfirmed(int id)
+    {
+        var productId = await tiers.DeleteAsync(id, HttpContext.RequestAborted);
+        return productId == null ? NotFound() : RedirectToAction(nameof(Index), new { productId });
     }
 }

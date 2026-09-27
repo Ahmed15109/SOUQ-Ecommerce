@@ -1,0 +1,5 @@
+@using EcommerceApp.Models
+@using EcommerceApp.Helpers
+@model OrderStatus
+@{ var tone = Model switch { OrderStatus.Pending => "pending", OrderStatus.Processing => "processing", OrderStatus.Shipped => "shipped", OrderStatus.Delivered => "delivered", OrderStatus.Canceled => "canceled", _ => "failed" }; }
+<span class="order-status status-@tone">@Model.GetDisplayName()</span>

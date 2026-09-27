@@ -4,7 +4,7 @@
     ViewData["Title"] = "عربة التسوق";
 }
 
-<nav aria-label="breadcrumb">
+<nav aria-label="مسار التصفح">
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="/" class="text-decoration-none">الرئيسية</a></li>
         <li class="breadcrumb-item active" aria-current="page">العربة</li>
@@ -57,9 +57,9 @@ else
                             </div>
                             <div class="col-6 col-md-3 mt-3 mt-md-0">
                                 <div class="input-group input-group-sm" style="width: 120px;">
-                                    <button class="btn btn-outline-secondary btn-update-qty" type="button" data-change="-1">-</button>
-                                    <input type="text" class="form-control text-center bg-white qty-input" value="@item.Quantity" readonly>
-                                    <button class="btn btn-outline-secondary btn-update-qty" type="button" data-change="1">+</button>
+                                    <button class="btn btn-outline-secondary btn-update-qty" type="button" data-change="-1" aria-label="تقليل كمية @item.ProductNameSnapshot">-</button>
+                                    <input type="text" class="form-control text-center bg-white qty-input" value="@item.Quantity" aria-label="كمية @item.ProductNameSnapshot" readonly>
+                                    <button class="btn btn-outline-secondary btn-update-qty" type="button" data-change="1" aria-label="زيادة كمية @item.ProductNameSnapshot">+</button>
                                 </div>
                             </div>
                             <div class="col-6 col-md-3 mt-3 mt-md-0 text-end">

@@ -1,0 +1,42 @@
+@model EcommerceApp.ViewModels.CommerceReport
+@{ ViewData["Title"] = "التقارير والمبيعات"; }
+<header class="page-heading"><div><span class="eyebrow">تحليلات المتجر</span><h1>التقارير والمبيعات</h1><p>المبيعات المؤكدة وحركة الاستردادات.</p></div><a class="btn btn-outline-primary" asp-controller="Home" asp-action="Index">لوحة التحكم</a></header>
+<partial name="_ReportPeriod" model="Model" />
+<div class="small text-muted mb-3"><p class="mb-1">تُحتسب المبيعات عند اكتمال التسليم وتأكيد التحصيل، بحسب تاريخ الإكمال، وليس تاريخ إنشاء الطلب. مبالغ المبيعات ومتوسط الطلب لا تشمل التوصيل.</p><a class="d-inline-block" asp-controller="Orders" asp-action="Index" asp-route-status="Delivered" asp-route-collection="Unconfirmed">مراجعة الطلبات المسلّمة غير المحصّلة (جميع الفترات)</a></div>
+<nav class="report-sections mb-4" aria-label="أقسام التقرير"><a href="#sales">المبيعات</a><a href="#departments">الأقسام</a><a asp-action="Products" asp-route-period="custom" asp-route-from="@Model.From.ToString("yyyy-MM-dd")" asp-route-through="@Model.Through.ToString("yyyy-MM-dd")">أداء المنتجات</a><a href="#customers">العملاء</a><a href="#students">الطلاب</a><a href="#coupons">الكوبونات</a></nav>
+<section id="sales" aria-label="ملخص المبيعات"><partial name="_SalesKpis" model="Model" /></section>
+@if (Model.LegacyDeliveredWithoutCompletion > 0) { <div class="alert alert-warning">@Model.LegacyDeliveredWithoutCompletion طلبًا تاريخيًا مسلّمًا دون تاريخ إكمال/تحصيل موثق، مستبعد من المبيعات المؤكدة.</div> }
+<div class="summary-strip mb-4">
+    <div><span>عملاء مشترون معروفون</span><strong>@Model.PurchasingCustomers</strong></div>
+    <div><span>وحدات مباعة</span><strong>@Model.Units</strong></div>
+    <div><span>وزن مباع</span><strong>@Model.Kilograms.ToString("N2") <small>كجم</small></strong></div>
+    <div><span>توصيل محصل / مسترد</span><strong>@Model.DeliveryCollected.ToString("N2") / @Model.DeliveryRefunded.ToString("N2") <small>ج.م</small></strong></div>
+</div>
+<section class="surface mb-4" id="departments">
+    <div class="section-heading"><div><h2>أداء الأقسام</h2><p class="small text-muted mb-0">التصنيف وقت الشراء · المبالغ بالجنيه المصري</p></div></div>
+    <p class="px-4 small text-muted">قد يظهر الطلب في أكثر من قسم؛ أعداد الطلبات غير قابلة للجمع.</p>
+    <div class="table-responsive" role="region" aria-label="أداء الأقسام" tabindex="0"><table class="table mb-0"><thead><tr><th scope="col">القسم</th><th scope="col">الطلبات</th><th scope="col">المبيعات</th><th scope="col">الخصم</th><th scope="col">الاسترداد</th><th scope="col">الصافي</th><th scope="col">وحدات</th><th scope="col">كجم</th></tr></thead><tbody>
+    @foreach (var d in Model.Departments) { <tr><th scope="row">@ArabicDisplay.HistoricalName(d.Name)</th><td>@d.Orders</td><td>@d.Gross.ToString("N2")</td><td>@d.Discount.ToString("N2")</td><td>@d.Refunds.ToString("N2")</td><td class="fw-bold">@d.Net.ToString("N2")</td><td>@d.Units</td><td>@d.Kilograms.ToString("N2")</td></tr> }
+    @if (Model.Departments.Count == 0) { <tr><td colspan="8" class="empty-state">لا توجد حركة مؤكدة للأقسام في الفترة.</td></tr> }
+    </tbody></table></div>
+</section>
+<section class="surface mb-4" id="customers">
+    <div class="section-heading"><div><h2>العملاء</h2><p class="small text-muted mb-0">التسجيل والشراء مؤشّران منفصلان</p></div><a asp-action="Customers">تفاصيل العملاء</a></div>
+    <dl class="report-facts"><div><dt>تسجيلات جديدة معروفة</dt><dd>@Model.NewRegistrations</dd></div><div><dt>أول شراء معروف</dt><dd>@Model.FirstPurchasers</dd></div><div><dt>عملاء عائدون</dt><dd>@Model.ReturningPurchasers</dd></div><div><dt>تاريخ شراء سابق غير معروف</dt><dd>@Model.PurchasersWithUnknownHistory</dd></div></dl>
+</section>
+<section class="surface mb-4" id="students">
+    <div class="section-heading"><div><h2>برنامج الطلاب</h2><p class="small text-muted mb-0">ملخص الاستفادة دون عرض بيانات الهوية الخاصة</p></div><a asp-controller="Students" asp-action="Index">مراجعة الطلاب</a></div>
+    <h3 class="h6 px-4">مبيعات الفترة</h3>
+    <dl class="report-facts"><div><dt>طلبات الطلاب</dt><dd>@Model.StudentOrders</dd></div><div><dt>مبيعات بعد الخصم</dt><dd>@Model.StudentSales.ToString("N2") ج.م</dd></div><div><dt>خصومات الطلاب</dt><dd>@Model.StudentDiscounts.ToString("N2") ج.م</dd></div><div><dt>طلاب مشترون / كرروا الشراء</dt><dd>@Model.ActiveStudents / @Model.RepeatStudents</dd></div></dl>
+    <h3 class="h6 px-4">الحالة الحالية — جميع الفترات</h3>
+    <dl class="report-facts"><div><dt>طلاب موثقون</dt><dd>@Model.VerifiedStudents</dd></div><div><dt>استخدامات مستهلكة</dt><dd>@Model.StudentConsumed</dd></div><div><dt>استخدامات محجوزة</dt><dd>@Model.StudentReserved</dd></div><div><dt>متبقية للموثقين</dt><dd>@Model.StudentRemaining</dd></div></dl>
+    <p class="small text-muted px-4">قيد المراجعة: @Model.PendingStudents · طلبات مرفوضة: @Model.RejectedApplications · مستنفدون (يشمل المحجوز): @Model.ExhaustedStudents. المتبقي يخص الطلاب الموثقين حاليًا؛ سجل الاستهلاك والحجز يشمل جميع الطلاب.</p>
+</section>
+<section class="surface mb-4" id="coupons">
+    <div class="section-heading"><div><h2>أداء الكوبونات</h2><p class="small text-muted mb-0">أحدث 100 كوبون · السعة الحالية والمبيعات في الفترة</p></div><a asp-controller="Coupons" asp-action="Index">إدارة الكوبونات</a></div>
+    <div class="table-responsive" role="region" aria-label="أداء الكوبونات" tabindex="0"><table class="table mb-0"><thead><tr><th scope="col">الكوبون</th><th scope="col">الحالة</th><th scope="col">محجوز</th><th scope="col">مستهلك</th><th scope="col">متبقي</th><th scope="col">طلبات الفترة</th><th scope="col">مبيعات بعد الخصم</th><th scope="col">الخصومات</th></tr></thead><tbody>
+    @foreach (var c in Model.Coupons) { <tr><th scope="row"><a asp-controller="Coupons" asp-action="Usage" asp-route-id="@c.Id">@c.Code</a></th><td>@(c.Enabled ? "مفعّل" : "معطل")</td><td>@c.Reserved</td><td>@c.Consumed</td><td>@(c.Capacity.HasValue ? Math.Max(0,c.Capacity.Value-c.Reserved-c.Consumed).ToString() : "غير محدود")</td><td>@c.Orders</td><td>@c.Sales.ToString("N2")</td><td>@c.Discounts.ToString("N2")</td></tr> }
+    @if (Model.Coupons.Count == 0) { <tr><td colspan="8" class="empty-state">لا توجد كوبونات حتى الآن.</td></tr> }
+    </tbody></table></div>
+</section>
+<details class="surface report-notes"><summary>تعريفات التقرير</summary><p>المبيعات بتاريخ اكتمال التسليم والتحصيل؛ الاسترداد بتاريخ الصرف حتى لو كان الطلب أقدم. متوسط الطلب بعد الخصم وقبل الاستردادات، دون التوصيل. صافي المبيعات ليس ربحًا؛ لا توجد بيانات تكلفة أو مخزون.</p><p class="mb-0">طلبات الصيدلية في الفترة: @Model.PharmacyRequests. إيرادات هذه الطلبات غير متاحة؛ مسار الصيدلية يرسل طلبات ووصفات دون تسعير أو تحصيل موثق.</p></details>

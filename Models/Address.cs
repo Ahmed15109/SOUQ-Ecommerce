@@ -29,6 +29,7 @@ namespace EcommerceApp.Models
         public string Notes { get; set; } = string.Empty;
 
         public bool IsDefault { get; set; }
+        public Guid? CreationKey { get; set; }
 
         public string FullAddress => $"{City}، {Area}، {Street}، مبنى {Building}";
     }

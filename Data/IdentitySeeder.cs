@@ -14,7 +14,7 @@ namespace EcommerceApp.Data
             IConfiguration configuration,
             ILogger? logger = null)
         {
-            string[] roles = [AppRoles.Admin, AppRoles.SuperAdmin, AppRoles.User];
+            string[] roles = [AppRoles.Admin, AppRoles.SuperAdmin, AppRoles.OperationsAdmin, AppRoles.User, AppRoles.OrderOperations];
             foreach (var role in roles)
             {
                 if (!await roleManager.RoleExistsAsync(role))
@@ -58,7 +58,7 @@ namespace EcommerceApp.Data
                 }
 
                 createdSuperUser = true;
-                logger?.LogInformation("Successfully created initial SuperAdmin user: {Email}", superEmail);
+                logger?.LogInformation("Successfully created the configured initial SuperAdmin account.");
             }
             else if (!await userManager.IsInRoleAsync(superUser, AppRoles.SuperAdmin))
             {

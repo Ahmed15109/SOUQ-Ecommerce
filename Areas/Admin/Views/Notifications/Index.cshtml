@@ -5,8 +5,9 @@
 }
 
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
         <h2><i class="bi bi-bell"></i> الإشعارات (@Model.TotalCount)</h2>
+        <form asp-action="MarkAllAsRead" method="post"><button type="submit" class="btn btn-outline-primary">تحديد الكل كمقروء</button></form>
     </div>
 
     @if (Model.TotalCount == 0)
@@ -25,7 +26,7 @@
                 <div class="col-12 mb-3">
                     <div class="card @(!notification.IsRead ? "border-primary" : "")">
                         <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-start">
+                            <div class="d-flex flex-wrap gap-3 justify-content-between align-items-start">
                                 <div class="flex-grow-1">
                                     <h5 class="card-title mb-2">
                                         @if (!notification.IsRead)
@@ -35,6 +36,10 @@
                                         @notification.Title
                                     </h5>
                                     <p class="card-text mb-2">@notification.Message</p>
+                                    @if (notification.Order is { } order)
+                                    {
+                                        <p class="small">طلب #@order.Id · @order.FullName · @order.Total.ToString("N2") ج.م · <partial name="_OrderStatus" model="order.Status" /></p>
+                                    }
                                     <small class="text-muted">
                                         <i class="bi bi-clock"></i>
                                         @{
@@ -50,21 +55,21 @@
                                 <div class="ms-3">
                                     @if (notification.OrderId.HasValue)
                                     {
-                                        <a asp-area="Admin" asp-controller="Orders" asp-action="Details" asp-route-id="@notification.OrderId" class="btn btn-sm btn-outline-primary mb-2">
-                                            <i class="bi bi-eye"></i> عرض الطلب
-                                        </a>
+                                        <form asp-action="Open" asp-route-id="@notification.Id" method="post" class="d-inline">
+                                            <button class="btn btn-sm btn-primary mb-2" aria-label="فتح الطلب @notification.OrderId">فتح الطلب</button>
+                                        </form>
                                     }
                                     @if (notification.PharmacyRequestId.HasValue)
                                     {
-                                        <a asp-area="Admin" asp-controller="PharmacyRequests" asp-action="Details" asp-route-id="@notification.PharmacyRequestId" class="btn btn-sm btn-outline-info mb-2">
-                                            <i class="bi bi-capsule"></i> عرض الروشتة
-                                        </a>
+                                        <form asp-action="Open" asp-route-id="@notification.Id" method="post" class="d-inline">
+                                            <button class="btn btn-sm btn-outline-info mb-2">عرض الروشتة</button>
+                                        </form>
                                     }
                                     @if (!notification.IsRead)
                                     {
                                         <form asp-action="MarkAsRead" asp-route-id="@notification.Id" method="post" class="d-inline">
                                             <button type="submit" class="btn btn-sm btn-outline-secondary">
-                                                <i class="bi bi-check2"></i> تم القراءة
+                                                <i class="bi bi-check2"></i> وضع علامة كمقروء
                                             </button>
                                         </form>
                                     }

@@ -1,0 +1,99 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    var canManageOrders = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageOrders)).Succeeded;
+    var canViewCustomers = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ViewCustomers)).Succeeded;
+    var canManageProducts = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageProducts)).Succeeded;
+    var canManageCategories = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageCategories)).Succeeded;
+    var canManageContent = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageStoreContent)).Succeeded;
+    var canManageSensitiveUsers = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageSensitiveUsers)).Succeeded;
+    var canManageReports = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageReports)).Succeeded;
+    var canManageSystem = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageSystemSettings)).Succeeded;
+    var canManageAdministrators = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.ManageAdministrators)).Succeeded;
+
+    bool IsActive(string targetController, string targetAction = "Index") =>
+        (controller == targetController || (controller == "ProductWeightTiers" && targetController == "Products")) &&
+        (targetController != "Reports" || (targetAction == "Customers" ? action == "Customers" : action != "Customers"));
+}
+<aside class="admin-sidebar">
+    <div class="admin-nav-title">
+        <span class="brand-mark"><i class="bi bi-shop" aria-hidden="true"></i></span>
+        <div>
+            <strong>إدارة البركة</strong>
+            <small>@(User.IsInRole(AppRoles.SuperAdmin) ? "المسؤول الرئيسي" : User.IsInRole(AppRoles.OperationsAdmin) ? "مسؤول العمليات" : User.IsInRole(AppRoles.OrderOperations) ? "مسؤول الطلبات" : "مسؤول المتجر")</small>
+        </div>
+    </div>
+    <button class="btn btn-outline-primary admin-nav-toggle w-100" data-bs-toggle="collapse" data-bs-target="#admin-navigation" aria-controls="admin-navigation" aria-expanded="false">قائمة الإدارة <i class="bi bi-list" aria-hidden="true"></i></button>
+    <nav class="collapse admin-nav" id="admin-navigation" aria-label="التنقل في الإدارة">
+        <div class="admin-nav-group">
+            <p>الرئيسية</p>
+            <a asp-area="Admin" asp-controller="Home" asp-action="Index" class="@(IsActive("Home") ? "is-active" : "")" aria-current="@(IsActive("Home") ? "page" : null)"><i class="bi bi-speedometer2" aria-hidden="true"></i>لوحة التحكم</a>
+        </div>
+        @if (canManageOrders || canManageContent || canManageSensitiveUsers)
+        {
+            <div class="admin-nav-group">
+                <p>العمليات</p>
+                @if (canManageOrders)
+                {
+                    <a asp-area="Admin" asp-controller="Orders" asp-action="Index" class="@(IsActive("Orders") ? "is-active" : "")" aria-current="@(IsActive("Orders") ? "page" : null)"><i class="bi bi-bag-check" aria-hidden="true"></i>كل الطلبات</a>
+                    <a asp-area="Admin" asp-controller="Notifications" asp-action="Index" class="@(IsActive("Notifications") ? "is-active" : "")" aria-current="@(IsActive("Notifications") ? "page" : null)"><i class="bi bi-bell" aria-hidden="true"></i>الإشعارات</a>
+                }
+                @if (canManageSensitiveUsers)
+                {
+                    <a asp-area="Admin" asp-controller="Students" asp-action="Index" class="@(IsActive("Students") ? "is-active" : "")" aria-current="@(IsActive("Students") ? "page" : null)"><i class="bi bi-mortarboard" aria-hidden="true"></i>مراجعة الطلاب</a>
+                }
+                @if (canManageContent)
+                {
+                    <a asp-area="Admin" asp-controller="PharmacyRequests" asp-action="Index" class="@(IsActive("PharmacyRequests") ? "is-active" : "")" aria-current="@(IsActive("PharmacyRequests") ? "page" : null)"><i class="bi bi-capsule" aria-hidden="true"></i>طلبات الصيدلية</a>
+                }
+            </div>
+        }
+        @if (canManageProducts || canManageCategories || canManageContent)
+        {
+            <div class="admin-nav-group">
+                <p>الكتالوج والعروض</p>
+                @if (canManageProducts)
+                {
+                    <a asp-area="Admin" asp-controller="Products" asp-action="Index" class="@(IsActive("Products") ? "is-active" : "")" aria-current="@(IsActive("Products") ? "page" : null)"><i class="bi bi-box-seam" aria-hidden="true"></i>المنتجات</a>
+                }
+                @if (canManageCategories)
+                {
+                    <a asp-area="Admin" asp-controller="Categories" asp-action="Index" class="@(IsActive("Categories") ? "is-active" : "")" aria-current="@(IsActive("Categories") ? "page" : null)"><i class="bi bi-grid" aria-hidden="true"></i>الأقسام</a>
+                }
+                @if (canManageContent)
+                {
+                    <a asp-area="Admin" asp-controller="Coupons" asp-action="Index" class="@(IsActive("Coupons") ? "is-active" : "")" aria-current="@(IsActive("Coupons") ? "page" : null)"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>الكوبونات</a>
+                }
+            </div>
+        }
+        @if (canManageReports || canViewCustomers)
+        {
+            <div class="admin-nav-group">
+                <p>التقارير</p>
+                @if (canManageReports)
+                {
+                    <a asp-area="Admin" asp-controller="Reports" asp-action="Index" class="@(IsActive("Reports") ? "is-active" : "")" aria-current="@(IsActive("Reports") ? "page" : null)"><i class="bi bi-bar-chart" aria-hidden="true"></i>التقارير والمبيعات</a>
+                }
+                @if (canViewCustomers)
+                {
+                    <a asp-area="Admin" asp-controller="Reports" asp-action="Customers" class="@(IsActive("Reports", "Customers") ? "is-active" : "")" aria-current="@(IsActive("Reports", "Customers") ? "page" : null)"><i class="bi bi-people" aria-hidden="true"></i>العملاء</a>
+                }
+            </div>
+        }
+        @if (canManageSystem || canManageAdministrators)
+        {
+            <div class="admin-nav-group">
+                <p>الإدارة</p>
+                @if (canManageSystem)
+                {
+                    <a asp-area="Admin" asp-controller="Audit" asp-action="Index" class="@(IsActive("Audit") ? "is-active" : "")" aria-current="@(IsActive("Audit") ? "page" : null)"><i class="bi bi-shield-check" aria-hidden="true"></i>سجل التدقيق</a>
+                }
+                @if (canManageAdministrators)
+                {
+                    <a asp-area="Admin" asp-controller="AdminUsers" asp-action="Index" class="@(IsActive("AdminUsers") ? "is-active" : "")" aria-current="@(IsActive("AdminUsers") ? "page" : null)"><i class="bi bi-person-gear" aria-hidden="true"></i>إدارة المسؤولين</a>
+                }
+            </div>
+        }
+        <a class="store-return" asp-area="" asp-controller="Home" asp-action="Index"><i class="bi bi-arrow-up-left" aria-hidden="true"></i>العودة إلى المتجر</a>
+    </nav>
+</aside>

@@ -1,4 +1,5 @@
 using EcommerceApp.Models;
+using EcommerceApp.Helpers;
 
 namespace EcommerceApp.Services
 {
@@ -20,8 +21,12 @@ namespace EcommerceApp.Services
     {
         public ProductPriceResult Calculate(Product product, decimal? selectedWeightKg = null, bool cuttingSelected = false)
         {
+            if (!Enum.IsDefined(product.SellingMode))
+                return Invalid("طريقة بيع المنتج غير صحيحة.");
             if (product.SellingMode != SellingMode.ByWeight)
             {
+                if (product.Price <= 0 || !Money.HasSupportedPrecision(product.Price))
+                    return Invalid("سعر المنتج غير صحيح.");
                 return new ProductPriceResult(
                     true,
                     null,
@@ -40,19 +45,21 @@ namespace EcommerceApp.Services
                 product.MaxKg <= product.MinKg ||
                 product.StepKg <= 0)
             {
-                return Invalid("The weighted-product configuration is incomplete.");
+                return Invalid("إعدادات بيع المنتج بالوزن غير مكتملة.");
             }
 
             var weight = selectedWeightKg.Value;
+            if (!Money.HasSupportedPrecision(weight))
+                return Invalid("الوزن المحدد يقبل منزلتين عشريتين فقط.");
             if (weight < product.MinKg.Value || weight > product.MaxKg.Value)
             {
-                return Invalid("The selected weight is outside the allowed range.");
+                return Invalid("الوزن المحدد خارج النطاق المسموح.");
             }
 
             var stepOffset = weight - product.MinKg.Value;
             if (stepOffset % product.StepKg.Value != 0)
             {
-                return Invalid("The selected weight does not match the configured weight step.");
+                return Invalid("الوزن المحدد لا يطابق مقدار الزيادة المسموح.");
             }
 
             var tier = product.WeightTiers
@@ -63,17 +70,17 @@ namespace EcommerceApp.Services
             var pricePerKg = tier?.PricePerKg ?? product.PricePerKg;
             if (pricePerKg <= 0)
             {
-                return Invalid("The product does not have a valid price per kilogram.");
+                return Invalid("سعر الكيلوجرام لهذا المنتج غير صالح.");
             }
 
             var applyCutting = cuttingSelected && product.AllowCutting;
             var cuttingFee = applyCutting ? product.CuttingFee : 0m;
             if (cuttingFee < 0)
             {
-                return Invalid("The cutting fee cannot be negative.");
+                return Invalid("رسوم التقطيع لا يمكن أن تكون سالبة.");
             }
 
-            var unitPrice = checked((weight * pricePerKg) + cuttingFee);
+            var unitPrice = Money.Round(checked((weight * pricePerKg) + cuttingFee));
             return new ProductPriceResult(
                 true,
                 null,

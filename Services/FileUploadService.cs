@@ -1,7 +1,18 @@
 using System.Diagnostics;
+using EcommerceApp.Options;
+using Microsoft.Extensions.Options;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Webp;
+using SixLabors.ImageSharp.Processing;
 
 namespace EcommerceApp.Services
 {
+    public interface IStudentDocumentStore
+    {
+        Task<(bool IsValid, string? FilePath, string? ErrorMessage)> SaveAsync(IFormFile? file, CancellationToken ct = default);
+        bool TryRead(string? key, out string path, out string contentType);
+        bool Delete(string? key);
+    }
     public interface IFileUploadService
     {
         Task<(bool IsValid, string? FilePath, string? ErrorMessage)> SaveImageAsync(
@@ -123,12 +134,14 @@ namespace EcommerceApp.Services
         }
     }
 
-    public class FileUploadService : IFileUploadService
+    public class FileUploadService : IFileUploadService, IStudentDocumentStore
     {
         private const long MaxFileSize = 5 * 1024 * 1024;
-        private readonly IWebHostEnvironment _environment;
         private readonly IFileSecurityScanner _scanner;
         private readonly ILogger<FileUploadService> _logger;
+        private readonly UploadSettings _settings;
+        private readonly string _publicRoot;
+        private readonly string _privateRoot;
 
         private static readonly HashSet<string> AllowedPublicFolders =
             new(StringComparer.OrdinalIgnoreCase) { "products" };
@@ -151,11 +164,14 @@ namespace EcommerceApp.Services
         public FileUploadService(
             IWebHostEnvironment environment,
             IFileSecurityScanner scanner,
-            ILogger<FileUploadService> logger)
+            ILogger<FileUploadService> logger,
+            IOptions<UploadSettings>? settings = null)
         {
-            _environment = environment;
             _scanner = scanner;
             _logger = logger;
+            _settings = settings?.Value ?? new UploadSettings();
+            _publicRoot = UploadSettings.ResolvePublicRoot(environment, _settings);
+            _privateRoot = UploadSettings.ResolvePrivateRoot(environment, _settings);
         }
 
         public Task<(bool IsValid, string? FilePath, string? ErrorMessage)> SaveImageAsync(
@@ -169,12 +185,7 @@ namespace EcommerceApp.Services
                     (false, null, "مسار رفع الملف غير مسموح."));
             }
 
-            return ValidateAndSaveFileAsync(
-                file,
-                subFolder,
-                AllowedImageTypes,
-                isSecure: false,
-                cancellationToken);
+            return SaveProductImageAsync(file, subFolder, cancellationToken);
         }
 
         public Task<(bool IsValid, string? FilePath, string? ErrorMessage)> SavePharmacyAttachmentAsync(
@@ -186,6 +197,33 @@ namespace EcommerceApp.Services
                 AllowedPharmacyTypes,
                 isSecure: true,
                 cancellationToken);
+
+        Task<(bool IsValid, string? FilePath, string? ErrorMessage)> IStudentDocumentStore.SaveAsync(IFormFile? file, CancellationToken ct) =>
+            ValidateAndSaveFileAsync(file, "students", AllowedImageTypes, true, ct);
+
+        private string? StudentPath(string? key)
+        {
+            if (string.IsNullOrWhiteSpace(key) || !System.Text.RegularExpressions.Regex.IsMatch(key, "^[a-f0-9]{32}\\.(jpg|jpeg|png|webp)$")) return null;
+            var root = Path.GetFullPath(Path.Combine(_privateRoot, "students"));
+            var path = Path.GetFullPath(Path.Combine(root, key));
+            return IsWithinRoot(root, path) ? path : null;
+        }
+
+        bool IStudentDocumentStore.TryRead(string? key, out string path, out string contentType)
+        {
+            path = StudentPath(key) ?? "";
+            contentType = Path.GetExtension(path) switch { ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png", ".webp" => "image/webp", _ => "application/octet-stream" };
+            return path.Length != 0 && File.Exists(path);
+        }
+
+        bool IStudentDocumentStore.Delete(string? key)
+        {
+            var path = StudentPath(key);
+            if (path == null) return false;
+            try { File.Delete(path); return true; } // absent file is an idempotent success
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
 
         public bool TryGetPharmacyAttachment(
             string? storedName,
@@ -212,7 +250,7 @@ namespace EcommerceApp.Services
                 return false;
             }
 
-            var root = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "SecureUploads", "pharmacy"));
+            var root = Path.GetFullPath(Path.Combine(_privateRoot, "pharmacy"));
             var candidate = Path.GetFullPath(Path.Combine(root, storedName));
             if (!IsWithinRoot(root, candidate) || !File.Exists(candidate))
             {
@@ -248,14 +286,12 @@ namespace EcommerceApp.Services
 
                 if (relativeUrl.StartsWith("/uploads/products/", StringComparison.OrdinalIgnoreCase))
                 {
-                    root = Path.GetFullPath(Path.Combine(_environment.WebRootPath, "uploads", "products"));
-                    candidate = Path.GetFullPath(Path.Combine(
-                        _environment.WebRootPath,
-                        relativeUrl.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
+                    root = Path.GetFullPath(Path.Combine(_publicRoot, "products"));
+                    candidate = Path.GetFullPath(Path.Combine(root, Path.GetFileName(relativeUrl)));
                 }
                 else if (Path.GetFileName(relativeUrl) == relativeUrl)
                 {
-                    root = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "SecureUploads", "pharmacy"));
+                    root = Path.GetFullPath(Path.Combine(_privateRoot, "pharmacy"));
                     candidate = Path.GetFullPath(Path.Combine(root, relativeUrl));
                 }
                 else
@@ -275,6 +311,101 @@ namespace EcommerceApp.Services
             {
                 _logger.LogWarning(exception, "Uploaded file {RelativeUrl} could not be deleted.", relativeUrl);
                 return false;
+            }
+        }
+
+        private async Task<(bool IsValid, string? FilePath, string? ErrorMessage)> SaveProductImageAsync(
+            IFormFile? file,
+            string subFolder,
+            CancellationToken cancellationToken)
+        {
+            if (file == null || file.Length == 0)
+                return (false, null, "الملف غير موجود أو فارغ.");
+            if (file.Length > MaxFileSize)
+                return (false, null, "حجم الملف يتجاوز 5 ميجابايت.");
+
+            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (!AllowedImageTypes.TryGetValue(extension, out var signature))
+                return (false, null, "نوع الملف غير مدعوم.");
+
+            await using (var source = file.OpenReadStream())
+            {
+                var header = new byte[12];
+                var bytesRead = await source.ReadAsync(header, cancellationToken);
+                if (bytesRead < signature.Length || !signature.SequenceEqual(header.Take(signature.Length)))
+                    return (false, null, "محتوى الملف لا يطابق امتداده.");
+                if (extension == ".webp" &&
+                    (bytesRead < 12 || !header.AsSpan(8, 4).SequenceEqual("WEBP"u8)))
+                    return (false, null, "ملف WebP غير صالح.");
+            }
+
+            var targetFolder = Path.GetFullPath(Path.Combine(_publicRoot, subFolder));
+            if (!IsWithinRoot(_publicRoot, targetFolder))
+                return (false, null, "مسار حفظ الملف غير آمن.");
+
+            Directory.CreateDirectory(targetFolder);
+            var fileStem = Guid.NewGuid().ToString("N");
+            var sourcePath = Path.Combine(targetFolder, fileStem + ".source.uploading");
+            var processedPath = Path.Combine(targetFolder, fileStem + ".webp.uploading");
+            var finalPath = Path.Combine(targetFolder, fileStem + ".webp");
+
+            try
+            {
+                await using (var destination = new FileStream(
+                                 sourcePath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                                 81920, FileOptions.Asynchronous | FileOptions.WriteThrough))
+                {
+                    await file.CopyToAsync(destination, cancellationToken);
+                }
+
+                var scan = await _scanner.ScanAsync(sourcePath, cancellationToken);
+                if (!scan.IsClean) return (false, null, scan.ErrorMessage);
+
+                var info = await Image.IdentifyAsync(sourcePath, cancellationToken);
+                if (info == null || info.Width <= 0 || info.Height <= 0 ||
+                    (long)info.Width * info.Height > 40_000_000)
+                    return (false, null, "أبعاد الصورة غير صالحة أو كبيرة جدًا.");
+
+                using var image = await Image.LoadAsync(sourcePath, cancellationToken);
+                if (image.Frames.Count != 1)
+                    return (false, null, "الصور المتحركة غير مدعومة.");
+
+                image.Mutate(context =>
+                {
+                    context.AutoOrient();
+                    if (image.Width > _settings.ProductImageMaxWidth || image.Height > _settings.ProductImageMaxHeight)
+                    {
+                        context.Resize(new ResizeOptions
+                        {
+                            Mode = ResizeMode.Max,
+                            Size = new Size(_settings.ProductImageMaxWidth, _settings.ProductImageMaxHeight),
+                            Sampler = KnownResamplers.Lanczos3
+                        });
+                    }
+                });
+                image.Metadata.ExifProfile = null;
+                image.Metadata.IccProfile = null;
+                image.Metadata.XmpProfile = null;
+
+                await image.SaveAsWebpAsync(
+                    processedPath,
+                    new WebpEncoder { Quality = _settings.ProductImageWebpQuality },
+                    cancellationToken);
+                File.Move(processedPath, finalPath);
+                return (true, $"/uploads/{subFolder}/{Path.GetFileName(finalPath)}", null);
+            }
+            catch (UnknownImageFormatException)
+            {
+                return (false, null, "تعذر قراءة الصورة أو أن محتواها غير صالح.");
+            }
+            catch (InvalidImageContentException)
+            {
+                return (false, null, "تعذر قراءة الصورة أو أن محتواها غير صالح.");
+            }
+            finally
+            {
+                DeleteTemporaryFile(sourcePath);
+                DeleteTemporaryFile(processedPath);
             }
         }
 
@@ -318,9 +449,7 @@ namespace EcommerceApp.Services
                 }
             }
 
-            var root = isSecure
-                ? Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "SecureUploads"))
-                : Path.GetFullPath(Path.Combine(_environment.WebRootPath, "uploads"));
+            var root = isSecure ? _privateRoot : _publicRoot;
             var targetFolder = Path.GetFullPath(Path.Combine(root, subFolder));
             if (!IsWithinRoot(root, targetFolder))
             {
@@ -387,6 +516,19 @@ namespace EcommerceApp.Services
             return relative != ".." &&
                    !relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) &&
                    !Path.IsPathRooted(relative);
+        }
+
+        private void DeleteTemporaryFile(string path)
+        {
+            if (!File.Exists(path)) return;
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(exception, "Temporary upload file could not be removed.");
+            }
         }
 
         private static async Task<bool> HasPdfTrailerAsync(string path, CancellationToken cancellationToken)

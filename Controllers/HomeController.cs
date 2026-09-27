@@ -13,34 +13,32 @@ namespace EcommerceApp.Controllers
 {
     public class HomeController : Controller
     {
-        private readonly AppDbContext _context;
         private readonly IFavoritesService _favoritesService;
+        private readonly CatalogCacheService _catalog;
 
-        public HomeController(AppDbContext context, IFavoritesService favoritesService)
+        public HomeController(CatalogCacheService catalog, IFavoritesService favoritesService)
         {
-            _context = context;
+            _catalog = catalog;
             _favoritesService = favoritesService;
         }
 
         public async Task<IActionResult> Index()
         {
-            var categories = await _context.Categories.AsNoTracking().OrderBy(category => category.Id).ToListAsync();
-            var products = await _context.Products
-                .AsNoTracking()
-                .Where(product => product.IsFeatured)
-                .OrderByDescending(product => product.IsFeatured)
-                .ThenByDescending(product => product.Id)
-                .Take(8)
-                .ToListAsync();
+            var catalog = await _catalog.GetHomeAsync(HttpContext.RequestAborted);
+            var products = catalog.FeaturedProducts;
+            var sections = catalog.ProductSections;
 
             var favoriteIds = (await _favoritesService.GetFavoriteProductIdsAsync(User, HttpContext.Session)).ToHashSet();
             products.ForEach(product => product.IsFavorite = favoriteIds.Contains(product.Id));
+            foreach (var product in sections.SelectMany(section => section.Products))
+                product.IsFavorite = favoriteIds.Contains(product.Id);
 
             var viewModel = new HomeViewModel
             {
-                Categories = categories.Select(CreateCategoryCard).ToList(),
-                CategoryNames = categories.ToDictionary(category => category.Id, category => category.Name),
-                FeaturedProducts = products
+                Categories = catalog.Categories.Select(CreateCategoryCard).ToList(),
+                CategoryNames = catalog.Categories.ToDictionary(item => item.Id, item => item.Name),
+                FeaturedProducts = products,
+                ProductSections = sections
             };
             return View(viewModel);
         }
@@ -51,6 +49,7 @@ namespace EcommerceApp.Controllers
         }
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+        [IgnoreAntiforgeryToken]
         public IActionResult Error()
         {
             return View(new ErrorViewModel
@@ -59,7 +58,7 @@ namespace EcommerceApp.Controllers
             });
         }
 
-        private static CategoryCardViewModel CreateCategoryCard(Category category)
+        private static CategoryCardViewModel CreateCategoryCard(HomeCategorySnapshot category)
         {
             var (iconClass, themeClass) = category.IsCore
                 ? category.Id switch
@@ -77,6 +76,7 @@ namespace EcommerceApp.Controllers
             {
                 Id = category.Id,
                 Name = category.Name,
+                ProductCount = category.ProductCount,
                 IconClass = iconClass,
                 ThemeClass = themeClass,
                 IconColor = NormalizeHexColor(category.IconColor),
@@ -87,7 +87,7 @@ namespace EcommerceApp.Controllers
             };
         }
 
-        private static (string IconClass, string ThemeClass) ResolveCustomTheme(Category category)
+        private static (string IconClass, string ThemeClass) ResolveCustomTheme(HomeCategorySnapshot category)
         {
             if (!string.IsNullOrWhiteSpace(category.IconClass) &&
                 Regex.IsMatch(category.IconClass, @"^[a-zA-Z0-9 _-]+$"))

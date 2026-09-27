@@ -39,6 +39,7 @@ appsettings.Production.json
 
 # Storage
 SecureUploads/
+DataProtectionKeys/
 wwwroot/uploads/
 
 # Local migration and verification outputs

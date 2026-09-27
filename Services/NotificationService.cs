@@ -15,7 +15,9 @@ namespace EcommerceApp.Services
         Task<PagedResult<Notification>> GetAdminNotificationsPagedAsync(string adminUserId, int page = 1, int pageSize = 20);
         Task<PagedResult<Notification>> GetUserNotificationsPagedAsync(string userId, int page = 1, int pageSize = 20);
         Task<int> GetUnreadCountAsync(string? userId, bool isAdmin);
+        Task<Notification?> FindAccessibleAsync(int id, string userId, bool isAdmin);
         Task MarkAsReadAsync(int notificationId, string? userId, bool isAdmin);
+        Task MarkAllAsReadAsync(string userId, bool isAdmin, CancellationToken cancellationToken = default);
     }
 
     public class NotificationService : INotificationService
@@ -27,16 +29,41 @@ namespace EcommerceApp.Services
             _context = context;
         }
 
+        public async Task MarkAllAsReadAsync(string userId, bool isAdmin, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(userId)) return;
+            if (!isAdmin)
+            {
+                await _context.Notifications.Where(n => n.UserId == userId && !n.IsForAdmin && !n.IsRead)
+                    .ExecuteUpdateAsync(update => update.SetProperty(n => n.IsRead, true), cancellationToken);
+                return;
+            }
+
+            // One atomic, parameterized insert. Range locks protect the unique per-admin key
+            // against another bulk or single-read request; shared notifications stay unchanged.
+            var access = await AdminAccessAsync(userId);
+            if (!access.Allowed) return;
+            var orderOnly = access.OrderOnly;
+            var readAt = DateTime.UtcNow;
+            await _context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO [NotificationReads] ([NotificationId], [UserId], [ReadAtUtc])
+                SELECT n.[Id], {userId}, {readAt} FROM [Notifications] n
+                WHERE n.[IsForAdmin] = 1 AND ({orderOnly} = 0 OR (n.[OrderId] IS NOT NULL AND n.[PharmacyRequestId] IS NULL)) AND NOT EXISTS (
+                    SELECT 1 FROM [NotificationReads] r WITH (UPDLOCK, HOLDLOCK)
+                    WHERE r.[NotificationId] = n.[Id] AND r.[UserId] = {userId})
+                """, cancellationToken);
+        }
+
         public void AddOrderNotifications(Order order, string userId)
         {
             _context.Notifications.AddRange(
                 new Notification
                 {
-                    Title = "طلب جديد",
-                    Message = "تم إنشاء طلب جديد.",
+                    Title = $"طلب جديد #{order.Id}",
+                    Message = $"{order.FullName} · الإجمالي {order.Total:N2} ج.م · تم استلام الطلب ويحتاج إلى متابعة.",
                     IsForAdmin = true,
                     Order = order,
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = order.CreatedAt
                 },
                 new Notification
                 {
@@ -90,9 +117,8 @@ namespace EcommerceApp.Services
             int page = 1,
             int pageSize = 20)
         {
-            var result = await _context.Notifications
+            var result = await (await AdminInboxAsync(adminUserId))
                 .AsNoTracking()
-                .Where(notification => notification.IsForAdmin)
                 .Include(notification => notification.Order)
                 .OrderByDescending(notification => notification.CreatedAt)
                 .ThenByDescending(notification => notification.Id)
@@ -125,8 +151,7 @@ namespace EcommerceApp.Services
 
             if (isAdmin)
             {
-                return await _context.Notifications.CountAsync(notification =>
-                    notification.IsForAdmin &&
+                return await (await AdminInboxAsync(userId)).CountAsync(notification =>
                     !notification.Reads.Any(read => read.UserId == userId));
             }
 
@@ -143,8 +168,7 @@ namespace EcommerceApp.Services
                 return;
             }
 
-            var notification = await _context.Notifications
-                .SingleOrDefaultAsync(item => item.Id == notificationId);
+            var notification = await FindAccessibleAsync(notificationId, userId, isAdmin);
 
             if (notification == null)
             {
@@ -196,6 +220,30 @@ namespace EcommerceApp.Services
                 notification.IsRead = true;
                 await _context.SaveChangesAsync();
             }
+        }
+
+        private async Task<(bool Allowed, bool OrderOnly)> AdminAccessAsync(string userId)
+        {
+            var roles = await (from membership in _context.UserRoles
+                               join role in _context.Roles on membership.RoleId equals role.Id
+                               where membership.UserId == userId
+                               select role.Name).ToListAsync();
+            var administrator = roles.Contains(AppRoles.Admin) || roles.Contains(AppRoles.SuperAdmin) || roles.Contains(AppRoles.OperationsAdmin);
+            return (administrator || roles.Contains(AppRoles.OrderOperations), !administrator);
+        }
+
+        private async Task<IQueryable<Notification>> AdminInboxAsync(string userId)
+        {
+            var access = await AdminAccessAsync(userId);
+            return _context.Notifications.Where(n => access.Allowed && n.IsForAdmin &&
+                (!access.OrderOnly || (n.OrderId != null && n.PharmacyRequestId == null)));
+        }
+
+        public async Task<Notification?> FindAccessibleAsync(int id, string userId, bool isAdmin)
+        {
+            var query = isAdmin ? await AdminInboxAsync(userId)
+                : _context.Notifications.Where(n => !n.IsForAdmin && n.UserId == userId);
+            return await query.SingleOrDefaultAsync(n => n.Id == id);
         }
 
         private async Task ApplyAdminReadStateAsync(

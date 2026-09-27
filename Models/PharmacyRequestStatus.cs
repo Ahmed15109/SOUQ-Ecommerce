@@ -17,6 +17,8 @@ namespace EcommerceApp.Models
         Delivered,
         
         [Display(Name = "ملغي")]
-        Cancelled
+        Cancelled,
+        [Display(Name = "تعذر التسليم")]
+        FailedDelivery
     }
 }

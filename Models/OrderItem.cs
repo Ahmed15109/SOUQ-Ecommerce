@@ -27,6 +27,11 @@ namespace EcommerceApp.Models
         [Column(TypeName = "decimal(18,2)")]
         public decimal LineTotal { get; set; }
 
+        public int? CategoryIdSnapshot { get; set; }
+        [MaxLength(150)] public string? CategoryNameSnapshot { get; set; }
+        [Column(TypeName = "decimal(18,2)")] public decimal DiscountAmount { get; set; }
+        [NotMapped] public decimal NetLineTotal => LineTotal - DiscountAmount;
+
         [Column(TypeName = "decimal(18,2)")]
         public decimal? SelectedWeightKg { get; set; }
 

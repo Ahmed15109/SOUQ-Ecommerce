@@ -1,0 +1,46 @@
+@model EcommerceApp.Models.Product
+@{
+    var weighted = Model.SellingMode == SellingMode.ByWeight;
+    var categoryNames = ViewData["CategoryNames"] as IReadOnlyDictionary<int, string>;
+    var categoryName = categoryNames?.GetValueOrDefault(Model.CategoryId);
+}
+<article class="catalog-card" data-product-id="@Model.Id">
+    <div class="catalog-image">
+        @if (!string.IsNullOrWhiteSpace(Model.ImageUrl))
+        {
+            <img src="@Model.ImageUrl" alt="@Model.Name" loading="lazy" decoding="async" width="300" height="240" data-product-image />
+        }
+        <span class="product-image-placeholder" role="img" aria-label="صورة المنتج غير متاحة" hidden="@(!string.IsNullOrWhiteSpace(Model.ImageUrl))">
+            <i class="bi bi-basket2" aria-hidden="true"></i>
+        </span>
+        <button type="button" class="btn favorite-btn catalog-favorite @(Model.IsFavorite ? "text-danger" : "text-muted")" data-id="@Model.Id"
+                aria-label="المفضلة: @Model.Name" aria-pressed="@(Model.IsFavorite ? "true" : "false")">
+            <i class="bi @(Model.IsFavorite ? "bi-heart-fill" : "bi-heart")" aria-hidden="true"></i>
+        </button>
+    </div>
+    <div class="catalog-card-body">
+        @if (categoryName != null)
+        { <a asp-area="" asp-controller="Products" asp-action="Index" asp-route-categoryId="@Model.CategoryId" class="catalog-category">@categoryName</a> }
+        <h3 class="catalog-product-name">@Model.Name</h3>
+        <p class="catalog-unit">
+            @if (weighted)
+            {
+                <span>يباع بالوزن</span>
+                @if (Model.MinKg.HasValue) { <span> · من @Model.MinKg.Value.ToString("0.##") كجم</span> }
+            }
+            else { <span>سعر المنتج</span> }
+        </p>
+        <p class="catalog-price"><bdi>@((weighted ? Model.PricePerKg : Model.Price).ToString("N2"))</bdi> <span>ج.م@(weighted ? " / كجم" : "")</span></p>
+        @if (weighted)
+        {
+            <a asp-area="" asp-controller="Products" asp-action="ConfigureWeight" asp-route-id="@Model.Id"
+               class="btn btn-outline-primary catalog-add" aria-label="اختر وزن @Model.Name">اختيار الوزن</a>
+        }
+        else
+        {
+            <button type="button" class="btn btn-primary add-to-cart-btn catalog-add" data-id="@Model.Id" aria-label="أضف @Model.Name إلى السلة">
+                <i class="bi bi-cart-plus" aria-hidden="true"></i> <span class="add-to-cart-text">أضف للسلة</span>
+            </button>
+        }
+    </div>
+</article>

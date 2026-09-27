@@ -17,6 +17,11 @@
                         <div asp-validation-summary="ModelOnly" class="text-danger"></div>
                         
                         <div class="mb-3">
+                            <label asp-for="Role" class="form-label">صلاحية الحساب</label>
+                            <select asp-for="Role" class="form-select"><option value="OperationsAdmin">مسؤول العمليات</option><option value="OrderOperations">مسؤول الطلبات</option><option value="Admin">مسؤول المتجر</option></select>
+                            <span asp-validation-for="Role" class="text-danger"></span>
+                        </div>
+                        <div class="mb-3">
                             <label asp-for="FullName" class="form-label">الاسم الكامل</label>
                             <input asp-for="FullName" class="form-control" placeholder="الاسم" />
                             <span asp-validation-for="FullName" class="text-danger"></span>
@@ -30,7 +35,8 @@
 
                         <div class="mb-3">
                             <label asp-for="Password" class="form-label">كلمة المرور</label>
-                            <input asp-for="Password" class="form-control" autocomplete="new-password" />
+                            <partial name="_PasswordRequirements" />
+                            <input aria-describedby="password-requirements" asp-for="Password" class="form-control" autocomplete="new-password" />
                             <span asp-validation-for="Password" class="text-danger"></span>
                         </div>
 

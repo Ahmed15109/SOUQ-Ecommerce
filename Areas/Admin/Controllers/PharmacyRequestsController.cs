@@ -1,4 +1,5 @@
 using EcommerceApp.Data;
+using EcommerceApp.Authorization;
 using EcommerceApp.Extensions;
 using EcommerceApp.Helpers;
 using EcommerceApp.Models;
@@ -6,11 +7,12 @@ using EcommerceApp.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace EcommerceApp.Areas.Admin.Controllers
 {
     [Area("Admin")]
-    [Authorize(Roles = AppRoles.AdminOrSuperAdmin)]
+    [Authorize(Policy = AppPermissions.ManageStoreContent)]
     public class PharmacyRequestsController : Controller
     {
         private readonly AppDbContext _context;
@@ -77,9 +79,12 @@ namespace EcommerceApp.Areas.Admin.Controllers
                 return RedirectToAction(nameof(Details), new { id });
             }
 
+            var previousStatus = request.Status;
             request.Status = status;
             _context.Entry(request).Property(item => item.RowVersion).OriginalValue = rowVersion;
             _notificationService.AddPharmacyStatusNotification(request);
+            BusinessAudit.Add(_context, TimeProvider.System, User.FindFirstValue(ClaimTypes.NameIdentifier)!, "Pharmacy.StatusChanged", "PharmacyRequest", request.Id,
+                $"Before={previousStatus};After={status}");
 
             try
             {
@@ -99,7 +104,7 @@ namespace EcommerceApp.Areas.Admin.Controllers
             {
                 PharmacyRequestStatus.New => next is PharmacyRequestStatus.Processing or PharmacyRequestStatus.Cancelled,
                 PharmacyRequestStatus.Processing => next is PharmacyRequestStatus.Shipped or PharmacyRequestStatus.Cancelled,
-                PharmacyRequestStatus.Shipped => next == PharmacyRequestStatus.Delivered,
+                PharmacyRequestStatus.Shipped => next is PharmacyRequestStatus.Delivered or PharmacyRequestStatus.FailedDelivery,
                 _ => false
             };
     }

@@ -8,9 +8,14 @@ namespace EcommerceApp.Options
 
         [Required]
         [MaxLength(100)]
-        public string StoreName { get; set; } = "SOUQ";
+        public string StoreName { get; set; } = "البركة";
+        [Required, MaxLength(100)] public string EnglishName { get; set; } = "Al Baraka";
+        [Required, Url] public string PublicOrigin { get; set; } = "https://marketalbaraka.com";
+        [Required, MaxLength(300)] public string Description { get; set; } = "البركة — تسوق احتياجاتك اليومية مع التوصيل والدفع عند الاستلام.";
+        public string LogoPath { get; set; } = "/img/al-baraka-logo.svg";
+        public string FaviconPath { get; set; } = "/img/al-baraka-icon.svg";
 
-        [Range(0, 10000)]
+        [Range(15, 15)]
         public decimal DeliveryFee { get; set; } = 15m;
 
         [MaxLength(20)]

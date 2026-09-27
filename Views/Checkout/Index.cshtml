@@ -4,7 +4,7 @@
     ViewData["Title"] = "إتمام الشراء";
 }
 
-<nav aria-label="breadcrumb">
+<nav aria-label="مسار التصفح">
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="/" class="text-decoration-none">الرئيسية</a></li>
         <li class="breadcrumb-item"><a href="/Cart" class="text-decoration-none">العربة</a></li>
@@ -19,6 +19,22 @@
 
 <form asp-action="Submit" method="post">
     <input type="hidden" asp-for="IdempotencyKey" />
+    <input type="hidden" asp-for="ReviewedTotal" />
+    <input type="hidden" asp-for="ReviewedPromotionId" />
+    <input type="hidden" asp-for="AppliedCouponCode" />
+    <div class="card card-body mb-3">
+        <label asp-for="CouponCode" class="form-label">كوبون الخصم (اختياري)</label>
+        <div class="d-flex flex-column flex-sm-row gap-2">
+            <input asp-for="CouponCode" class="form-control" maxlength="40" dir="ltr" />
+            <button type="submit" asp-action="ApplyCoupon" class="btn btn-outline-primary text-nowrap" formnovalidate>Apply Code</button>
+        </div>
+        <span asp-validation-for="CouponCode" class="text-danger d-block mt-1"></span>
+        @if (ViewData["CouponSuccess"] is string couponSuccess)
+        {
+            <div class="text-success small mt-1" role="status">@couponSuccess</div>
+        }
+        <p class="small text-muted mt-2 mb-0">الكوبون يحل محل خصم الطلاب ويُطبّق على المنتجات فقط. رسوم التوصيل ثابتة 15 ج.م ولا تخضع للخصم.</p>
+    </div>
     <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
     <div class="row">
         <div class="col-lg-7 mb-4">
@@ -89,6 +105,7 @@
                     <div class="mb-3">
                         <label asp-for="Notes" class="form-label">ملاحظات الطلب (اختياري)</label>
                         <textarea asp-for="Notes" class="form-control" rows="2" placeholder="هل يوجد تعليمات خاصة للتوصيل؟"></textarea>
+                        <span asp-validation-for="Notes" class="text-danger small"></span>
                     </div>
 
                     <div class="form-check p-3 border rounded bg-light mt-4">
@@ -115,7 +132,7 @@
                                 <img src="@item.ImageUrl" class="rounded px-1 border me-2" width="50" height="50" style="object-fit: cover;">
                                 <div class="flex-grow-1">
                                     <h6 class="mb-0 text-truncate" style="max-width: 150px;">@item.ProductName</h6>
-                                    <small class="text-muted">x @item.Quantity</small>
+                                    <small class="text-muted">× @item.Quantity</small>
                                     @if (item.SelectedWeightKg.HasValue)
                                     {
                                         <small class="text-muted d-block">
@@ -143,6 +160,9 @@
                     <div class="d-flex justify-content-between mb-2">
                          <span class="text-muted">رسوم التوصيل</span>
                         <span class="fw-bold">@Model.DeliveryFee.ToString("N2") ج.م</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-3 text-success">
+                        <span>@Model.PromotionLabel</span><span>− @Model.DiscountTotal.ToString("N2") ج.م</span>
                     </div>
                      <div class="d-flex justify-content-between mb-4 border-top pt-2">
                          <span class="fw-bold fs-5">الإجمالي الكلي</span>

@@ -1,0 +1,9 @@
+@model EcommerceApp.ViewModels.CommerceReport
+<div class="kpi-grid mb-4">
+    <article class="kpi-card"><span>طلبات مكتملة</span><strong data-metric="completed">@Model.CompletedOrders</strong><small>@Model.OrdersPlaced طلبًا منشأً في الفترة</small></article>
+    <article class="kpi-card"><span>المبيعات قبل الخصم</span><strong data-metric="gross">@Model.GrossSales.ToString("N2") <small>ج.م</small></strong><small>قيمة المنتجات عند اكتمال الطلب</small></article>
+    <article class="kpi-card"><span>الخصومات</span><strong>@Model.Discounts.ToString("N2") <small>ج.م</small></strong><small>خصومات الطلبات المكتملة</small></article>
+    <article class="kpi-card"><span>استرداد المنتجات</span><strong>@Model.MerchandiseRefunds.ToString("N2") <small>ج.م</small></strong><small>مبالغ صُرفت في الفترة</small></article>
+    <article class="kpi-card kpi-highlight"><span>صافي المبيعات</span><strong data-metric="net">@Model.NetSales.ToString("N2") <small>ج.م</small></strong><small>بعد الخصم والاسترداد، دون التوصيل</small></article>
+    <article class="kpi-card"><span>متوسط قيمة الطلب</span><strong>@Model.AverageOrder.ToString("N2") <small>ج.م</small></strong><small>بعد الخصم وقبل الاسترداد، دون التوصيل</small></article>
+</div>

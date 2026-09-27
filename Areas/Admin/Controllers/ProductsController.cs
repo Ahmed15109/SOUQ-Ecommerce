@@ -1,4 +1,5 @@
 using EcommerceApp.Data;
+using EcommerceApp.Authorization;
 using EcommerceApp.Constants;
 using EcommerceApp.Extensions;
 using EcommerceApp.Helpers;
@@ -13,21 +14,24 @@ using Microsoft.EntityFrameworkCore;
 namespace EcommerceApp.Areas.Admin.Controllers
 {
     [Area("Admin")]
-    [Authorize(Roles = AppRoles.AdminOrSuperAdmin)]
+    [Authorize(Policy = AppPermissions.ManageProducts)]
     public class ProductsController : Controller
     {
         private readonly AppDbContext _context;
         private readonly IFileUploadService _fileUploadService;
         private readonly ILogger<ProductsController> _logger;
+        private readonly CatalogCacheService? _catalogCache;
 
         public ProductsController(
             AppDbContext context,
             IFileUploadService fileUploadService,
-            ILogger<ProductsController> logger)
+            ILogger<ProductsController> logger,
+            CatalogCacheService? catalogCache = null)
         {
             _context = context;
             _fileUploadService = fileUploadService;
             _logger = logger;
+            _catalogCache = catalogCache;
         }
 
         public async Task<IActionResult> Index(int? categoryId, int page = 1, int pageSize = 20)
@@ -47,6 +51,7 @@ namespace EcommerceApp.Areas.Admin.Controllers
             return View(products);
         }
 
+        [Authorize(Policy = AppPermissions.AddProducts)]
         public async Task<IActionResult> Create(int? categoryId)
         {
             await SetCategoryListsAsync(categoryId);
@@ -55,6 +60,7 @@ namespace EcommerceApp.Areas.Admin.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = AppPermissions.AddProducts)]
         [EnableRateLimiting("uploads")]
         [RequestSizeLimit(CommerceLimits.MaxUploadRequestSizeBytes)]
         public async Task<IActionResult> Create(
@@ -89,6 +95,7 @@ namespace EcommerceApp.Areas.Admin.Controllers
             {
                 _context.Products.Add(product);
                 await _context.SaveChangesAsync();
+                if (_catalogCache != null) await _catalogCache.InvalidateAsync(CancellationToken.None);
                 return RedirectToAction(nameof(Index));
             }
             catch
@@ -102,6 +109,7 @@ namespace EcommerceApp.Areas.Admin.Controllers
             }
         }
 
+        [Authorize(Policy = AppPermissions.EditProducts)]
         public async Task<IActionResult> Edit(int? id)
         {
             if (!id.HasValue)
@@ -121,6 +129,7 @@ namespace EcommerceApp.Areas.Admin.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = AppPermissions.EditProducts)]
         [EnableRateLimiting("uploads")]
         [RequestSizeLimit(CommerceLimits.MaxUploadRequestSizeBytes)]
         public async Task<IActionResult> Edit(
@@ -220,9 +229,12 @@ namespace EcommerceApp.Areas.Admin.Controllers
                 _logger.LogWarning("The replaced product image {ImageUrl} could not be removed.", oldImageUrl);
             }
 
+            if (_catalogCache != null) await _catalogCache.InvalidateAsync(CancellationToken.None);
+
             return RedirectToAction(nameof(Index));
         }
 
+        [Authorize(Policy = AppPermissions.DeleteProducts)]
         public async Task<IActionResult> Delete(int? id)
         {
             if (!id.HasValue)
@@ -236,6 +248,7 @@ namespace EcommerceApp.Areas.Admin.Controllers
 
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
+        [Authorize(Policy = AppPermissions.DeleteProducts)]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
             var product = await _context.Products.SingleOrDefaultAsync(item => item.Id == id);
@@ -247,6 +260,7 @@ namespace EcommerceApp.Areas.Admin.Controllers
             var imageUrl = product.ImageUrl;
             _context.Products.Remove(product);
             await _context.SaveChangesAsync();
+            if (_catalogCache != null) await _catalogCache.InvalidateAsync(CancellationToken.None);
 
             if (imageUrl.StartsWith("/uploads/products/", StringComparison.OrdinalIgnoreCase) &&
                 !_fileUploadService.DeleteFile(imageUrl))
@@ -259,6 +273,12 @@ namespace EcommerceApp.Areas.Admin.Controllers
 
         private async Task ValidateCategoryAndModeAsync(Product product)
         {
+            var decimals = new decimal?[] { product.Price, product.PricePerKg, product.CuttingFee, product.MinKg, product.MaxKg, product.StepKg };
+            if (decimals.Any(v => v.HasValue && !Money.HasSupportedPrecision(v.Value)))
+                ModelState.AddModelError(string.Empty, "الأسعار والأوزان تقبل منزلتين عشريتين فقط.");
+            if (product.Id != 0 && await _context.ProductWeightTiers.AnyAsync(t => t.ProductId == product.Id &&
+                    (product.SellingMode != SellingMode.ByWeight || t.FromKg < product.MinKg || t.ToKg > product.MaxKg)))
+                ModelState.AddModelError(string.Empty, "عدّل أو احذف شرائح الأسعار المخالفة قبل تغيير نطاق الوزن أو طريقة البيع.");
             if (!Enum.IsDefined(product.SellingMode))
             {
                 ModelState.AddModelError(nameof(Product.SellingMode), "طريقة البيع غير صحيحة.");

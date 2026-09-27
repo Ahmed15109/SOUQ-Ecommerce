@@ -1,16 +1,16 @@
 using System.Net;
-using System.Security.Claims;
 using EcommerceApp.Helpers;
 using EcommerceApp.Models;
 using EcommerceApp.Services;
 using EcommerceApp.ViewModels;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace EcommerceApp.Controllers
 {
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public class AccountController : Controller
     {
         private readonly SignInManager<ApplicationUser> _signInManager;
@@ -18,26 +18,29 @@ namespace EcommerceApp.Controllers
         private readonly IFavoritesService _favoritesService;
         private readonly IAccountEmailService _emailService;
         private readonly ILogger<AccountController> _logger;
+        private readonly PublicUrlService _publicUrls;
 
         public AccountController(
             SignInManager<ApplicationUser> signInManager,
             UserManager<ApplicationUser> userManager,
             IFavoritesService favoritesService,
             IAccountEmailService emailService,
-            ILogger<AccountController> logger)
+            ILogger<AccountController> logger,
+            PublicUrlService publicUrls)
         {
             _signInManager = signInManager;
             _userManager = userManager;
             _favoritesService = favoritesService;
             _emailService = emailService;
             _logger = logger;
+            _publicUrls = publicUrls;
         }
 
         [HttpGet]
-        public async Task<IActionResult> Login(string? returnUrl = null)
+        public IActionResult Login(string? returnUrl = null)
         {
             ViewData["ReturnUrl"] = returnUrl;
-            await SetExternalProviderStateAsync();
+
             return View();
         }
 
@@ -49,7 +52,6 @@ namespace EcommerceApp.Controllers
             ViewData["ReturnUrl"] = returnUrl;
             if (!ModelState.IsValid)
             {
-                await SetExternalProviderStateAsync();
                 return View(model);
             }
 
@@ -78,15 +80,15 @@ namespace EcommerceApp.Controllers
             ModelState.AddModelError(
                 string.Empty,
                 "تعذر تسجيل الدخول. تحقق من البيانات وتأكيد البريد، أو حاول مرة أخرى لاحقًا.");
-            await SetExternalProviderStateAsync();
+
             return View(model);
         }
 
         [HttpGet]
-        public async Task<IActionResult> Register(string? returnUrl = null)
+        public IActionResult Register(string? returnUrl = null)
         {
             ViewData["ReturnUrl"] = returnUrl;
-            await SetExternalProviderStateAsync();
+
             return View();
         }
 
@@ -103,12 +105,12 @@ namespace EcommerceApp.Controllers
 
             if (!ModelState.IsValid)
             {
-                await SetExternalProviderStateAsync();
                 return View(model);
             }
 
             var user = new ApplicationUser
             {
+                CreatedAtUtc = DateTime.UtcNow,
                 UserName = model.Email.Trim(),
                 Email = model.Email.Trim(),
                 FullName = model.FullName.Trim(),
@@ -119,7 +121,7 @@ namespace EcommerceApp.Controllers
             if (!creation.Succeeded)
             {
                 AddIdentityErrors(creation);
-                await SetExternalProviderStateAsync();
+
                 return View(model);
             }
 
@@ -128,7 +130,7 @@ namespace EcommerceApp.Controllers
             {
                 await _userManager.DeleteAsync(user);
                 AddIdentityErrors(roleResult);
-                await SetExternalProviderStateAsync();
+
                 return View(model);
             }
 
@@ -154,118 +156,14 @@ namespace EcommerceApp.Controllers
             return RedirectToAction("Index", "Home");
         }
 
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        [EnableRateLimiting("authentication")]
-        public async Task<IActionResult> ExternalLogin(string provider, string? returnUrl = null)
-        {
-            var providers = await _signInManager.GetExternalAuthenticationSchemesAsync();
-            if (!providers.Any(item => string.Equals(item.Name, provider, StringComparison.Ordinal)))
-            {
-                return BadRequest();
-            }
-
-            var redirectUrl = Url.Action(nameof(ExternalLoginCallback), "Account", new { returnUrl });
-            var properties = _signInManager.ConfigureExternalAuthenticationProperties(provider, redirectUrl);
-            return Challenge(properties, provider);
-        }
-
         [HttpGet]
-        public async Task<IActionResult> ExternalLoginCallback(string? returnUrl = null, string? remoteError = null)
-        {
-            if (!string.IsNullOrWhiteSpace(remoteError))
-            {
-                TempData["Error"] = "تعذر تسجيل الدخول بواسطة مزود الخدمة.";
-                return RedirectToAction(nameof(Login), new { returnUrl });
-            }
-
-            var info = await _signInManager.GetExternalLoginInfoAsync();
-            if (info == null || info.LoginProvider != "Google")
-            {
-                TempData["Error"] = "تعذر التحقق من تسجيل الدخول الخارجي.";
-                return RedirectToAction(nameof(Login), new { returnUrl });
-            }
-
-            var signInResult = await _signInManager.ExternalLoginSignInAsync(
-                info.LoginProvider,
-                info.ProviderKey,
-                isPersistent: false,
-                bypassTwoFactor: false);
-
-            if (signInResult.Succeeded)
-            {
-                var existingUser = await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey);
-                if (existingUser == null)
-                {
-                    return RedirectToAction(nameof(Login));
-                }
-
-                await MergeSessionStateAsync(existingUser);
-                return await RedirectAfterLoginAsync(existingUser, returnUrl);
-            }
-
-            if (signInResult.RequiresTwoFactor)
-            {
-                return RedirectToAction(nameof(TwoFactor), new { returnUrl });
-            }
-
-            var email = info.Principal.FindFirstValue(ClaimTypes.Email);
-            var emailVerified = string.Equals(
-                info.Principal.FindFirstValue("email_verified"),
-                "true",
-                StringComparison.OrdinalIgnoreCase);
-
-            if (string.IsNullOrWhiteSpace(email) || !emailVerified)
-            {
-                TempData["Error"] = "لم يقدم مزود الخدمة بريدًا إلكترونيًا مؤكدًا.";
-                return RedirectToAction(nameof(Login), new { returnUrl });
-            }
-
-            var user = await _userManager.FindByEmailAsync(email);
-            if (user != null)
-            {
-                TempData["Error"] = "يوجد حساب بهذا البريد. استخدم تسجيل الدخول أو استعادة كلمة المرور بدلًا من إنشاء ارتباط تلقائي.";
-                return RedirectToAction(nameof(Login), new { returnUrl });
-            }
-
-            user = new ApplicationUser
-            {
-                UserName = email,
-                Email = email,
-                EmailConfirmed = true,
-                FullName = info.Principal.FindFirstValue(ClaimTypes.Name) ?? email
-            };
-
-            var createResult = await _userManager.CreateAsync(user);
-            if (!createResult.Succeeded)
-            {
-                TempData["Error"] = "تعذر إنشاء الحساب الخارجي.";
-                return RedirectToAction(nameof(Login), new { returnUrl });
-            }
-
-            var roleResult = await _userManager.AddToRoleAsync(user, AppRoles.User);
-            var loginResult = roleResult.Succeeded
-                ? await _userManager.AddLoginAsync(user, info)
-                : roleResult;
-
-            if (!roleResult.Succeeded || !loginResult.Succeeded)
-            {
-                await _userManager.DeleteAsync(user);
-                TempData["Error"] = "تعذر إكمال إنشاء الحساب الخارجي.";
-                return RedirectToAction(nameof(Login), new { returnUrl });
-            }
-
-            await _signInManager.SignInAsync(user, isPersistent: false);
-            await MergeSessionStateAsync(user);
-            return await RedirectAfterLoginAsync(user, returnUrl);
-        }
-
-        [HttpGet]
+        [EnableRateLimiting("confirmation-link")]
         public Task<IActionResult> ConfirmEmail(string? userId, string? token)
         {
             if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(token))
             {
-                return Task.FromResult<IActionResult>(BadRequest());
+                ViewData["Confirmed"] = false;
+                return Task.FromResult<IActionResult>(View("EmailConfirmed"));
             }
 
             return ConfirmEmailCore(userId, token);
@@ -283,7 +181,9 @@ namespace EcommerceApp.Controllers
         [EnableRateLimiting("authentication")]
         public async Task<IActionResult> ResendConfirmation(ResendConfirmationViewModel model)
         {
-            if (ModelState.IsValid && _emailService.IsConfigured)
+            if (!ModelState.IsValid) return View(model);
+            if (!_emailService.IsConfigured) return EmailUnavailable();
+            if (ModelState.IsValid)
             {
                 var user = await _userManager.FindByEmailAsync(model.Email.Trim());
                 if (user is { EmailConfirmed: false })
@@ -300,17 +200,15 @@ namespace EcommerceApp.Controllers
         [EnableRateLimiting("authentication")]
         public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model)
         {
-            if (ModelState.IsValid && _emailService.IsConfigured)
+            if (!ModelState.IsValid) return View(model);
+            if (!_emailService.IsConfigured) return EmailUnavailable();
+            if (ModelState.IsValid)
             {
                 var user = await _userManager.FindByEmailAsync(model.Email.Trim());
                 if (user?.EmailConfirmed == true)
                 {
                     var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-                    var callback = Url.Action(
-                        nameof(ResetPassword),
-                        "Account",
-                        new { email = user.Email, token },
-                        Request.Scheme);
+                    var callback = _publicUrls.AccountLink(nameof(ResetPassword), new Dictionary<string, string?> { ["email"] = user.Email, ["token"] = token });
 
                     await TrySendEmailAsync(
                         user.Email!,
@@ -328,7 +226,7 @@ namespace EcommerceApp.Controllers
         {
             if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(token))
             {
-                return BadRequest();
+                return View("InvalidRecoveryLink");
             }
 
             return View(new ResetPasswordViewModel { Email = email, Token = token });
@@ -344,10 +242,11 @@ namespace EcommerceApp.Controllers
                 return View(model);
             }
 
-            var user = await _userManager.FindByEmailAsync(model.Email);
+            var user = await _userManager.FindByEmailAsync(model.Email.Trim());
             if (user == null)
             {
-                return View("PasswordResetComplete");
+                ModelState.AddModelError(string.Empty, "رمز التحقق غير صالح أو انتهت صلاحيته.");
+                return View(model);
             }
 
             var result = await _userManager.ResetPasswordAsync(user, model.Token, model.Password);
@@ -425,55 +324,43 @@ namespace EcommerceApp.Controllers
             return await RedirectAfterLoginAsync(user, returnUrl);
         }
 
-        [Authorize]
-        [HttpGet]
-        public async Task<IActionResult> Security()
-        {
-            var user = await _userManager.GetUserAsync(User);
-            if (user == null)
-            {
-                return Challenge();
-            }
-
-            ViewData["TwoFactorEnabled"] = await _userManager.GetTwoFactorEnabledAsync(user);
-            ViewData["CanEnableTwoFactor"] = user.EmailConfirmed && _emailService.IsConfigured;
-            return View();
-        }
-
-        [Authorize]
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SetTwoFactor(bool enabled)
-        {
-            var user = await _userManager.GetUserAsync(User);
-            if (user == null)
-            {
-                return Challenge();
-            }
-
-            if (enabled && (!user.EmailConfirmed || !_emailService.IsConfigured))
-            {
-                TempData["Error"] = "يجب تأكيد البريد وتهيئة خدمة البريد أولاً.";
-                return RedirectToAction(nameof(Security));
-            }
-
-            var result = await _userManager.SetTwoFactorEnabledAsync(user, enabled);
-            TempData[result.Succeeded ? "Message" : "Error"] = result.Succeeded
-                ? "تم تحديث إعداد المصادقة الثنائية."
-                : string.Join(" ", result.Errors.Select(error => error.Description));
-
-            return RedirectToAction(nameof(Security));
-        }
-
         [HttpGet]
         public IActionResult AccessDenied() => View();
+
+        [Authorize]
+        [HttpGet]
+        public IActionResult ChangePassword() => View(new ChangePasswordViewModel());
+
+        [Authorize]
+        [HttpPost, ValidateAntiForgeryToken]
+        [EnableRateLimiting("authentication")]
+        public async Task<IActionResult> ChangePassword(ChangePasswordViewModel model)
+        {
+            if (!ModelState.IsValid) return View(model);
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null) return Challenge();
+
+            user.MustChangePassword = false;
+            var result = await _userManager.ChangePasswordAsync(user, model.CurrentPassword, model.NewPassword);
+            if (!result.Succeeded)
+            {
+                user.MustChangePassword = true;
+                AddIdentityErrors(result);
+                return View(model);
+            }
+
+            await _signInManager.RefreshSignInAsync(user);
+            TempData["Message"] = "تم تغيير كلمة المرور بنجاح.";
+            return await RedirectAfterLoginAsync(user, null);
+        }
 
         private async Task<IActionResult> ConfirmEmailCore(string userId, string token)
         {
             var user = await _userManager.FindByIdAsync(userId);
             if (user == null)
             {
-                return NotFound();
+                ViewData["Confirmed"] = false;
+                return View("EmailConfirmed");
             }
 
             var result = await _userManager.ConfirmEmailAsync(user, token);
@@ -481,14 +368,16 @@ namespace EcommerceApp.Controllers
             return View("EmailConfirmed");
         }
 
+        private IActionResult EmailUnavailable()
+        {
+            Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            return View("EmailUnavailable");
+        }
+
         private async Task<bool> SendConfirmationEmailAsync(ApplicationUser user)
         {
             var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-            var callback = Url.Action(
-                nameof(ConfirmEmail),
-                "Account",
-                new { userId = user.Id, token },
-                Request.Scheme);
+            var callback = _publicUrls.AccountLink(nameof(ConfirmEmail), new Dictionary<string, string?> { ["userId"] = user.Id, ["token"] = token });
 
             return await TrySendEmailAsync(
                 user.Email!,
@@ -515,17 +404,10 @@ namespace EcommerceApp.Controllers
             catch (Exception exception)
             {
                 _logger.LogError(
-                    exception,
-                    "Account email delivery failed for message type {Subject}.",
-                    subject);
+                    "Account email delivery failed for message type {Subject}; failure type {FailureType}.",
+                    subject, exception.GetType().Name);
                 return false;
             }
-        }
-
-        private async Task SetExternalProviderStateAsync()
-        {
-            var providers = await _signInManager.GetExternalAuthenticationSchemesAsync();
-            ViewData["GoogleEnabled"] = providers.Any(item => item.Name == "Google");
         }
 
         private async Task MergeSessionStateAsync(ApplicationUser user)
@@ -543,13 +425,16 @@ namespace EcommerceApp.Controllers
 
         private async Task<IActionResult> RedirectAfterLoginAsync(ApplicationUser user, string? returnUrl)
         {
+            if (user.MustChangePassword)
+                return RedirectToAction(nameof(ChangePassword));
+
             if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
             {
                 return LocalRedirect(returnUrl);
             }
 
             var roles = await _userManager.GetRolesAsync(user);
-            return roles.Contains(AppRoles.Admin) || roles.Contains(AppRoles.SuperAdmin)
+            return roles.Contains(AppRoles.Admin) || roles.Contains(AppRoles.SuperAdmin) || roles.Contains(AppRoles.OperationsAdmin) || roles.Contains(AppRoles.OrderOperations)
                 ? RedirectToAction("Index", "Home", new { area = "Admin" })
                 : RedirectToAction("Index", "Home");
         }

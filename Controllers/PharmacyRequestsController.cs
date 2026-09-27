@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using EcommerceApp.Authorization;
 using EcommerceApp.Constants;
 using EcommerceApp.Data;
 using EcommerceApp.Extensions;
@@ -254,7 +255,7 @@ namespace EcommerceApp.Controllers
             }
 
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            var isAdmin = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.SuperAdmin);
+            var isAdmin = AppPermissionMatrix.HasPermission(User, AppPermissions.ManageStoreContent);
             if (!isAdmin && (request.UserId == null || request.UserId != userId))
             {
                 return NotFound();

@@ -18,7 +18,7 @@ namespace EcommerceApp.Options
         public string FromAddress { get; set; } = string.Empty;
 
         [MaxLength(100)]
-        public string FromName { get; set; } = "SOUQ";
+        public string FromName { get; set; } = "Al Baraka | البركة";
         public bool IsConfigured =>
             !string.IsNullOrWhiteSpace(Host) && !string.IsNullOrWhiteSpace(FromAddress);
 

@@ -31,14 +31,14 @@
                                 <input type="hidden" id="productId" value="@Model.ProductId" />
                                 
                                 <div class="mb-4">
-                                    <label asp-for="SelectedWeight" class="form-label fw-bold">الوزن المطلوب (كجم)</label>
+                                    <label for="weightInput" class="form-label fw-bold">الوزن المطلوب (كجم)</label>
                                     <div class="input-group">
-                                        <button type="button" class="btn btn-outline-secondary" data-weight-adjust="-1">
+                                        <button type="button" class="btn btn-outline-secondary" data-weight-adjust="-1" aria-label="تقليل الوزن">
                                             <i class="bi bi-dash"></i>
                                         </button>
                                         <input asp-for="SelectedWeight" type="text" inputmode="decimal" class="form-control text-center fs-5 fw-bold" 
                                                id="weightInput">
-                                        <button type="button" class="btn btn-outline-secondary" data-weight-adjust="1">
+                                        <button type="button" class="btn btn-outline-secondary" data-weight-adjust="1" aria-label="زيادة الوزن">
                                             <i class="bi bi-plus"></i>
                                         </button>
                                         <span class="input-group-text">كجم</span>

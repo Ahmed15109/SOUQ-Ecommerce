@@ -4,7 +4,8 @@
 }
 <div class="container py-5 text-center">
     <div class="alert @(confirmed ? "alert-success" : "alert-danger")">
-        @(confirmed ? "تم تأكيد البريد الإلكتروني." : "تعذر تأكيد البريد الإلكتروني.")
+        @(confirmed ? "تم تأكيد البريد الإلكتروني." : "رابط التأكيد غير صالح أو انتهت صلاحيته. اطلب رسالة تأكيد جديدة.")
     </div>
+    @if (!confirmed) { <a asp-action="ResendConfirmation" class="btn btn-outline-primary">إرسال رابط جديد</a> }
     <a asp-action="Login" class="btn btn-primary">تسجيل الدخول</a>
 </div>

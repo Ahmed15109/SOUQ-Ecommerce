@@ -2,32 +2,34 @@
 
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
+    <RuntimeFrameworkVersion>9.0.20</RuntimeFrameworkVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**;tmp/**;publish-check/**;SecureUploads/**;DataProtectionKeys/**;TestResults/**;wwwroot/uploads/**</DefaultItemExcludes>
     <!-- A deployed historical migration is named "asd"; renaming it would break migration history. -->
     <NoWarn>$(NoWarn);CS8981</NoWarn>
     <UserSecretsId>7cc6f93e-0719-47de-8cf9-11a5e911ed82</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="9.0.18" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="9.0.18" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.18">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="9.0.20" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.20">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="9.0.18" />
-    <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="9.0.18" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="9.0.20" />
+    <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="9.0.20" />
     <PackageReference Include="QuestPDF" Version="2026.7.1" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
   </ItemGroup>
 
   <ItemGroup>
     <Compile Remove="tests\**\*.cs" />
-    <Compile Remove="publish-check\**\*.cs;tmp\**\*.cs;SecureUploads\**\*.cs" />
-    <Content Remove="tests\**\*;publish-check\**\*;tmp\**\*;SecureUploads\**\*" />
-    <EmbeddedResource Remove="tests\**\*;publish-check\**\*;tmp\**\*;SecureUploads\**\*" />
-    <None Remove="tests\**\*;publish-check\**\*;tmp\**\*;SecureUploads\**\*" />
+    <Compile Remove="publish-check\**\*.cs;tmp\**\*.cs;SecureUploads\**\*.cs;DataProtectionKeys\**\*" />
+    <Content Remove="tests\**\*;publish-check\**\*;tmp\**\*;SecureUploads\**\*;DataProtectionKeys\**\*;wwwroot\uploads\**\*" />
+    <EmbeddedResource Remove="tests\**\*;publish-check\**\*;tmp\**\*;SecureUploads\**\*;DataProtectionKeys\**\*" />
+    <None Remove="tests\**\*;publish-check\**\*;tmp\**\*;SecureUploads\**\*;DataProtectionKeys\**\*" />
   </ItemGroup>
 
   <ItemGroup>
@@ -39,6 +41,11 @@
     <Content Include="Assets\Fonts\OFL.txt"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Update="appsettings.Development.json;appsettings.Testing.json"
+             CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>

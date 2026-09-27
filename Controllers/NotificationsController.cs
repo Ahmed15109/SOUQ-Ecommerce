@@ -27,6 +27,16 @@ namespace EcommerceApp.Controllers
             return View(notifications);
         }
 
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> MarkAllAsRead()
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId)) return Challenge();
+            await _notificationService.MarkAllAsReadAsync(userId, isAdmin: false, HttpContext.RequestAborted);
+            TempData["Success"] = "تم تحديد جميع الإشعارات كمقروءة.";
+            return RedirectToAction(nameof(Index));
+        }
+
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> MarkAsRead(int id)

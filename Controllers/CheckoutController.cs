@@ -1,15 +1,11 @@
-using System.Data;
 using System.Security.Claims;
-using EcommerceApp.Constants;
 using EcommerceApp.Data;
 using EcommerceApp.Models;
-using EcommerceApp.Options;
 using EcommerceApp.Services;
 using EcommerceApp.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace EcommerceApp.Controllers
 {
@@ -17,23 +13,20 @@ namespace EcommerceApp.Controllers
     public class CheckoutController : Controller
     {
         private readonly AppDbContext _context;
-        private readonly INotificationService _notificationService;
         private readonly PdfInvoiceService _pdfService;
-        private readonly IProductPricingService _pricingService;
-        private readonly ShopSettings _shopSettings;
+        private readonly CheckoutService _checkout;
+        private readonly PromotionService _promotions;
 
         public CheckoutController(
             AppDbContext context,
             PdfInvoiceService pdfService,
-            INotificationService notificationService,
-            IProductPricingService pricingService,
-            IOptions<ShopSettings> shopSettings)
+            CheckoutService checkout,
+            PromotionService promotions)
         {
             _context = context;
             _pdfService = pdfService;
-            _notificationService = notificationService;
-            _pricingService = pricingService;
-            _shopSettings = shopSettings.Value;
+            _checkout = checkout;
+            _promotions = promotions;
         }
 
         [HttpGet]
@@ -57,7 +50,7 @@ namespace EcommerceApp.Controllers
                 model.Phone = user.PhoneNumber ?? string.Empty;
             }
 
-            await PopulateCheckoutAsync(model, userId);
+            await PopulateCheckoutAsync(model, userId, model.AppliedCouponCode);
             if (model.CartItems.Count == 0)
             {
                 return RedirectToAction("Index", "Cart");
@@ -80,6 +73,51 @@ namespace EcommerceApp.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ApplyCoupon(CheckoutViewModel model)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                return Challenge();
+            }
+
+            var requestedCode = model.CouponCode;
+            var previouslyAppliedCode = model.AppliedCouponCode;
+            ModelState.Clear();
+
+            var quoteResult = await PopulateCheckoutAsync(model, userId, requestedCode, false);
+            if (model.CartItems.Count == 0)
+            {
+                return RedirectToAction("Index", "Cart");
+            }
+
+            if (quoteResult.Succeeded)
+            {
+                var appliedCoupon = quoteResult.Quote!.Promotion is { Kind: PromotionKind.Coupon } promotion
+                    ? promotion.Code
+                    : null;
+                model.AppliedCouponCode = appliedCoupon;
+                model.CouponCode = appliedCoupon;
+                ViewData["CouponSuccess"] = appliedCoupon == null
+                    ? "تمت إزالة كوبون الخصم."
+                    : "تم تطبيق الكوبون بنجاح.";
+            }
+            else
+            {
+                await PopulateCheckoutAsync(model, userId, previouslyAppliedCode, false);
+                model.AppliedCouponCode = previouslyAppliedCode;
+                model.CouponCode = requestedCode;
+                ModelState.AddModelError(nameof(model.CouponCode), quoteResult.Error ?? "تعذر تطبيق الكوبون.");
+            }
+
+            ModelState.Remove(nameof(model.AppliedCouponCode));
+            ModelState.Remove(nameof(model.ReviewedTotal));
+            ModelState.Remove(nameof(model.ReviewedPromotionId));
+            return View("Index", model);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Submit(CheckoutViewModel model)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -89,189 +127,34 @@ namespace EcommerceApp.Controllers
             }
 
             model.IdempotencyKey = model.IdempotencyKey?.Trim() ?? string.Empty;
+            if (!CouponCodesMatch(model.CouponCode, model.AppliedCouponCode))
+            {
+                ModelState.AddModelError(nameof(model.CouponCode), "اضغط على «Apply Code» لتطبيق رمز الكوبون قبل تأكيد الطلب.");
+            }
             if (!ModelState.IsValid)
             {
-                await PopulateCheckoutAsync(model, userId);
+                await PopulateCheckoutAsync(model, userId, model.AppliedCouponCode);
                 return View("Index", model);
             }
 
-            var strategy = _context.Database.CreateExecutionStrategy();
-            CheckoutAttemptResult attempt;
-
+            CheckoutResult attempt;
             try
             {
-                attempt = await strategy.ExecuteAsync(async () =>
-                {
-                    await using var transaction =
-                        await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-
-                    var existingOrder = await _context.Orders
-                        .AsNoTracking()
-                        .SingleOrDefaultAsync(order =>
-                            order.UserId == userId &&
-                            order.IdempotencyKey == model.IdempotencyKey);
-
-                    if (existingOrder != null)
-                    {
-                        await transaction.CommitAsync();
-                        return CheckoutAttemptResult.Completed(existingOrder.Id);
-                    }
-
-                    var cart = await _context.Carts
-                        .SingleOrDefaultAsync(item => item.UserId == userId);
-                    var cartItems = cart == null
-                        ? []
-                        : await _context.DbCartItems
-                            .Where(item => item.CartId == cart.Id)
-                            .OrderBy(item => item.Id)
-                            .ToListAsync();
-
-                    if (cartItems.Count == 0)
-                    {
-                        return CheckoutAttemptResult.Invalid("سلة التسوق فارغة.");
-                    }
-
-                    if (cartItems.Sum(item => item.Quantity) > CommerceLimits.MaxTotalCartQuantity)
-                    {
-                        return CheckoutAttemptResult.Invalid(
-                            $"الحد الأقصى لإجمالي عناصر السلة هو {CommerceLimits.MaxTotalCartQuantity}.");
-                    }
-
-                    var productIds = cartItems.Select(item => item.ProductId).Distinct().ToList();
-                    var products = await _context.Products
-                        .Include(product => product.WeightTiers)
-                        .Where(product => productIds.Contains(product.Id))
-                        .ToDictionaryAsync(product => product.Id);
-
-                    var errors = new List<string>();
-                    var orderItems = new List<OrderItem>();
-                    var subtotal = 0m;
-                    var pricesChanged = false;
-
-                    foreach (var cartItem in cartItems)
-                    {
-                        if (cartItem.Quantity is < 1 or > CommerceLimits.MaxQuantityPerLine)
-                        {
-                            errors.Add($"كمية المنتج {cartItem.ProductNameSnapshot} غير صحيحة.");
-                            continue;
-                        }
-
-                        if (!products.TryGetValue(cartItem.ProductId, out var product))
-                        {
-                            errors.Add($"المنتج {cartItem.ProductNameSnapshot} لم يعد متاحًا.");
-                            continue;
-                        }
-
-                        var currentPrice = _pricingService.Calculate(
-                            product,
-                            cartItem.SelectedWeightKg,
-                            cartItem.CuttingSelected);
-
-                        if (!currentPrice.IsValid)
-                        {
-                            errors.Add($"{product.Name}: {currentPrice.ErrorMessage}");
-                            continue;
-                        }
-
-                        if (cartItem.UnitPriceSnapshot != currentPrice.UnitPrice ||
-                            cartItem.SelectedPricePerKg != currentPrice.SelectedPricePerKg ||
-                            cartItem.CuttingFeeApplied != currentPrice.CuttingFeeApplied)
-                        {
-                            cartItem.UnitPriceSnapshot = currentPrice.UnitPrice;
-                            cartItem.SelectedPricePerKg = currentPrice.SelectedPricePerKg;
-                            cartItem.CuttingSelected = currentPrice.CuttingSelected;
-                            cartItem.CuttingFeeApplied = currentPrice.CuttingFeeApplied;
-                            pricesChanged = true;
-                        }
-
-                        cartItem.ProductNameSnapshot = product.Name;
-                        cartItem.ImageUrlSnapshot = product.ImageUrl;
-
-                        var lineTotal = checked(currentPrice.UnitPrice * cartItem.Quantity);
-                        subtotal = checked(subtotal + lineTotal);
-                        orderItems.Add(new OrderItem
-                        {
-                            ProductId = product.Id,
-                            ProductName = product.Name,
-                            UnitPrice = currentPrice.UnitPrice,
-                            Quantity = cartItem.Quantity,
-                            ImageUrl = product.ImageUrl,
-                            LineTotal = lineTotal,
-                            SelectedWeightKg = currentPrice.SelectedWeightKg,
-                            SelectedPricePerKg = currentPrice.SelectedPricePerKg,
-                            CuttingSelected = currentPrice.CuttingSelected,
-                            CuttingFeeApplied = currentPrice.CuttingFeeApplied
-                        });
-                    }
-
-                    if (errors.Count > 0)
-                    {
-                        return new CheckoutAttemptResult(null, errors);
-                    }
-
-                    if (pricesChanged)
-                    {
-                        await _context.SaveChangesAsync();
-                        await transaction.CommitAsync();
-                        return CheckoutAttemptResult.Invalid(
-                            "تم تحديث أسعار بعض المنتجات. راجع الإجمالي ثم أكد الطلب مرة أخرى.");
-                    }
-
-                    var order = new Order
-                    {
-                        UserId = userId,
-                        FullName = model.Name.Trim(),
-                        Phone = model.Phone.Trim(),
-                        City = model.City.Trim(),
-                        Area = model.Area.Trim(),
-                        Street = model.Street.Trim(),
-                        Building = model.Building.Trim(),
-                        Notes = model.Notes?.Trim() ?? string.Empty,
-                        Subtotal = subtotal,
-                        DeliveryFee = _shopSettings.DeliveryFee,
-                        Total = checked(subtotal + _shopSettings.DeliveryFee),
-                        CreatedAt = DateTime.UtcNow,
-                        IdempotencyKey = model.IdempotencyKey,
-                        OrderItems = orderItems
-                    };
-
-                    _context.Orders.Add(order);
-                    _notificationService.AddOrderNotifications(order, userId);
-                    _context.DbCartItems.RemoveRange(cartItems);
-
-                    await _context.SaveChangesAsync();
-                    await transaction.CommitAsync();
-                    return CheckoutAttemptResult.Completed(order.Id);
-                });
+                attempt = await _checkout.PlaceAsync(userId, model, HttpContext.RequestAborted);
             }
-            catch (DbUpdateException)
+            catch (CommerceRuleException error)
             {
-                _context.ChangeTracker.Clear();
-                var existingOrder = await _context.Orders
-                    .AsNoTracking()
-                    .SingleOrDefaultAsync(order =>
-                        order.UserId == userId &&
-                        order.IdempotencyKey == model.IdempotencyKey);
-
-                if (existingOrder == null)
-                {
-                    throw;
-                }
-
-                attempt = CheckoutAttemptResult.Completed(existingOrder.Id);
+                attempt = new CheckoutResult(null, error.Message);
             }
-
             if (attempt.OrderId.HasValue)
             {
                 return RedirectToAction(nameof(Success), new { id = attempt.OrderId.Value });
             }
 
-            foreach (var error in attempt.Errors)
-            {
-                ModelState.AddModelError(string.Empty, error);
-            }
+            ModelState.AddModelError(attempt.CouponError ? nameof(model.CouponCode) : string.Empty,
+                attempt.ReviewMessage ?? "راجع الطلب.");
 
-            await PopulateCheckoutAsync(model, userId);
+            await PopulateCheckoutAsync(model, userId, model.AppliedCouponCode);
             if (model.CartItems.Count == 0)
             {
                 return RedirectToAction("Index", "Cart");
@@ -306,6 +189,7 @@ namespace EcommerceApp.Controllers
                 Building = order.Building,
                 Notes = order.Notes,
                 Subtotal = order.Subtotal,
+                DiscountTotal = order.DiscountTotal,
                 DeliveryFee = order.DeliveryFee,
                 Total = order.Total,
                 Items = order.OrderItems.Select(item => new OrderItemSuccessVm
@@ -342,7 +226,11 @@ namespace EcommerceApp.Controllers
             return File(pdfBytes, "application/pdf", $"Invoice-{order.Id}.pdf");
         }
 
-        private async Task PopulateCheckoutAsync(CheckoutViewModel model, string userId)
+        private async Task<PromotionQuoteResult> PopulateCheckoutAsync(
+            CheckoutViewModel model,
+            string userId,
+            string? couponCode,
+            bool addCouponError = true)
         {
             var cart = await _context.Carts.AsNoTracking().SingleOrDefaultAsync(item => item.UserId == userId);
             var items = cart == null
@@ -373,13 +261,38 @@ namespace EcommerceApp.Controllers
                 .ThenBy(address => address.Id)
                 .ToListAsync();
 
-            model.DeliveryFee = _shopSettings.DeliveryFee;
+            model.DeliveryFee = PromotionService.DeliveryFee;
+            var quoteResult = await _promotions.TryQuoteAsync(
+                _context,
+                userId,
+                model.CartItems.Select(x => x.Total).ToList(),
+                couponCode,
+                false,
+                HttpContext.RequestAborted);
+            if (quoteResult.Succeeded)
+            {
+                var quote = quoteResult.Quote!;
+                model.DiscountTotal = quote.Discount;
+                model.PromotionLabel = quote.PromotionLabel;
+                model.ReviewedTotal = quote.Total;
+                model.ReviewedPromotionId = quote.Promotion?.Id;
+            }
+            else
+            {
+                model.DiscountTotal = 0;
+                model.PromotionLabel = "بدون خصم";
+                if (addCouponError)
+                    ModelState.AddModelError(nameof(model.CouponCode), quoteResult.Error ?? "تعذر حساب الخصم.");
+                model.ReviewedTotal = null;
+                model.ReviewedPromotionId = null;
+            }
+            ModelState.Remove(nameof(model.ReviewedTotal));
+            ModelState.Remove(nameof(model.ReviewedPromotionId));
+            return quoteResult;
         }
 
-        private sealed record CheckoutAttemptResult(int? OrderId, IReadOnlyList<string> Errors)
-        {
-            public static CheckoutAttemptResult Completed(int orderId) => new(orderId, []);
-            public static CheckoutAttemptResult Invalid(string error) => new(null, [error]);
-        }
+        private static bool CouponCodesMatch(string? enteredCode, string? appliedCode) =>
+            string.Equals(enteredCode?.Trim(), appliedCode?.Trim(), StringComparison.OrdinalIgnoreCase);
+
     }
 }

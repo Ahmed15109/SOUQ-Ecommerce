@@ -2,43 +2,37 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using EcommerceApp.Data;
+using EcommerceApp.Authorization;
 using EcommerceApp.Helpers;
 using EcommerceApp.Models;
 using EcommerceApp.Services;
 
 using EcommerceApp.Extensions;
+using EcommerceApp.ViewModels;
 
 namespace EcommerceApp.Areas.Admin.Controllers
 {
     [Area("Admin")]
-    [Authorize(Roles = AppRoles.AdminOrSuperAdmin)]
+    [Authorize(Policy = AppPermissions.ManageOrders)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public class OrdersController : Controller
     {
         private readonly AppDbContext _context;
-        private readonly INotificationService _notificationService;
+        private readonly OrderLifecycleService _lifecycle;
+        private readonly AdminOrderQuery _orders;
 
-        public OrdersController(AppDbContext context, INotificationService notificationService)
+        public OrdersController(AppDbContext context, OrderLifecycleService lifecycle, AdminOrderQuery orders)
         {
             _context = context;
-            _notificationService = notificationService;
+            _lifecycle = lifecycle;
+            _orders = orders;
         }
 
-        public async Task<IActionResult> Index(OrderStatus? status, int page = 1, int pageSize = 20)
+        public async Task<IActionResult> Index([FromQuery] AdminOrderFilter filter)
         {
-            var query = _context.Orders.AsNoTracking().AsQueryable();
-
-            if (status.HasValue)
-            {
-                query = query.Where(o => o.Status == status.Value);
-            }
-
-            var orders = await query
-                .OrderByDescending(o => o.CreatedAt)
-                .ThenByDescending(o => o.Id)
-                .ToPagedListAsync(page, pageSize, defaultPageSize: 20, maxPageSize: 100);
-
-            ViewBag.CurrentStatus = status;
-            return View(orders);
+            if (!ModelState.IsValid) return BadRequest("راجع قيم عوامل التصفية.");
+            try { return View(await _orders.GetAsync(filter, HttpContext.RequestAborted)); }
+            catch (CommerceRuleException error) { return BadRequest(error.Message); }
         }
 
         public async Task<IActionResult> Details(int id)
@@ -46,7 +40,7 @@ namespace EcommerceApp.Areas.Admin.Controllers
             var order = await _context.Orders
                 .AsNoTracking()
                 .Include(o => o.OrderItems)
-                .Include(o => o.User)
+                .Include(o => o.User).Include(o => o.Promotion).Include(o => o.Refunds).ThenInclude(r => r.Items)
                 .FirstOrDefaultAsync(m => m.Id == id);
 
             if (order == null)
@@ -67,47 +61,37 @@ namespace EcommerceApp.Areas.Admin.Controllers
                 return BadRequest();
             }
 
-            var order = await _context.Orders.FindAsync(id);
-            if (order == null)
+            var current = await _context.Orders.AsNoTracking().SingleOrDefaultAsync(order => order.Id == id);
+            if (current == null) return NotFound();
+            if (!OrderLifecycleService.CanRequestTransition(current, status))
             {
-                return NotFound();
-            }
-
-            if (!CanTransition(order.Status, status))
-            {
-                TempData["Error"] = "انتقال حالة الطلب غير مسموح.";
+                TempData["Error"] = $"لا يمكن تنفيذ هذا الإجراء الآن. حالة الطلب الحالية: {current.Status.GetDisplayName()}. أعد تحميل الصفحة واختر إجراءً متاحًا.";
                 return RedirectToAction(nameof(Details), new { id });
             }
-
-            if (order.Status == status)
+            if (!current.RowVersion.SequenceEqual(rowVersion))
             {
+                TempData["Error"] = "تم تحديث الطلب منذ فتح الصفحة. أعد تحميل الصفحة واختر إجراءً متاحًا.";
                 return RedirectToAction(nameof(Details), new { id });
             }
-
-            order.Status = status;
-            _context.Entry(order).Property(item => item.RowVersion).OriginalValue = rowVersion;
-            _notificationService.AddOrderStatusNotification(order);
 
             try
             {
-                await _context.SaveChangesAsync();
+                await _lifecycle.TransitionAsync(id, status, rowVersion, User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value, HttpContext.RequestAborted);
             }
-            catch (DbUpdateConcurrencyException)
-            {
-                TempData["Error"] = "تم تحديث الطلب بواسطة مسؤول آخر. راجع الحالة الحالية وحاول مرة أخرى.";
-            }
-
+            catch (CommerceRuleException error) { TempData["Error"] = $"تعذر تحديث حالة الطلب: {error.Message} أعد تحميل الصفحة."; }
             return RedirectToAction(nameof(Details), new { id });
         }
 
-        private static bool CanTransition(OrderStatus current, OrderStatus next) =>
-            current == next ||
-            current switch
+        [Authorize(Policy = AppPermissions.ManageOrderPayments)]
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> ConfirmCollection(int id, byte[] rowVersion)
+        {
+            try
             {
-                OrderStatus.Pending => next is OrderStatus.Processing or OrderStatus.Canceled,
-                OrderStatus.Processing => next is OrderStatus.Shipped or OrderStatus.Canceled,
-                OrderStatus.Shipped => next == OrderStatus.Delivered,
-                _ => false
-            };
+                await _lifecycle.ConfirmCollectionAsync(id, rowVersion ?? [], User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value, HttpContext.RequestAborted);
+            }
+            catch (CommerceRuleException error) { TempData["Error"] = error.Message; }
+            return RedirectToAction(nameof(Details), new { id });
+        }
     }
 }

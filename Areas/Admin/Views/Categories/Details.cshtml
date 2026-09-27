@@ -2,7 +2,10 @@
 
 @{
     ViewData["Title"] = "تفاصيل القسم";
-    var products = ViewBag.Products as IEnumerable<EcommerceApp.Models.Product>;
+    var products = ViewBag.Products as EcommerceApp.ViewModels.PagedResult<EcommerceApp.Models.Product>;
+    var canAddProducts = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.AddProducts)).Succeeded;
+    var canEditProducts = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.EditProducts)).Succeeded;
+    var canDeleteProducts = (await AuthorizationService.AuthorizeAsync(User, AppPermissions.DeleteProducts)).Succeeded;
 }
 
 <div class="container mt-4">
@@ -12,9 +15,12 @@
             <p class="text-muted">تفاصيل القسم</p>
         </div>
         <div>
-            <a asp-controller="Products" asp-action="Create" asp-route-categoryId="@Model.Id" class="btn btn-success">
-                <i class="bi bi-plus-lg me-1"></i>إضافة منتج لهذا القسم
-            </a>
+            @if (canAddProducts)
+            {
+                <a asp-controller="Products" asp-action="Create" asp-route-categoryId="@Model.Id" class="btn btn-success">
+                    <i class="bi bi-plus-lg me-1"></i>إضافة منتج لهذا القسم
+                </a>
+            }
             <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary ms-2">تعديل</a>
             <a asp-action="Index" class="btn btn-secondary ms-2">العودة للقائمة</a>
         </div>
@@ -22,10 +28,10 @@
 
     <h4 class="mb-3">منتجات في @Model.Name</h4>
     
-    @if (products != null && products.Any())
+    @if (products != null && products.TotalCount > 0)
     {
         <div class="row row-cols-1 row-cols-md-4 g-4">
-            @foreach (var product in products)
+            @foreach (var product in products.Items)
             {
                 <div class="col">
                     <div class="card h-100 shadow-sm">
@@ -52,16 +58,23 @@
                                 }
                             </p>
                             <div class="d-flex justify-content-between">
-                                <a asp-controller="Products" asp-action="Edit" asp-route-id="@product.Id" class="btn btn-sm btn-outline-primary w-100 me-1">تعديل</a>
-                                <form asp-controller="Products" asp-action="Delete" asp-route-id="@product.Id" method="post" class="w-100" data-confirm="هل أنت متأكد من حذف هذا المنتج؟">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger w-100">حذف</button>
-                                </form>
+                                @if (canEditProducts)
+                                {
+                                    <a asp-controller="Products" asp-action="Edit" asp-route-id="@product.Id" class="btn btn-sm btn-outline-primary w-100 me-1">تعديل</a>
+                                }
+                                @if (canDeleteProducts)
+                                {
+                                    <form asp-controller="Products" asp-action="Delete" asp-route-id="@product.Id" method="post" class="w-100" data-confirm="هل أنت متأكد من حذف هذا المنتج؟">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger w-100">حذف</button>
+                                    </form>
+                                }
                             </div>
                         </div>
                     </div>
                 </div>
             }
         </div>
+        <partial name="_Pagination" model="products" />
     }
     else
     {

@@ -17,7 +17,7 @@ namespace EcommerceApp.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.18")
+                .HasAnnotation("ProductVersion", "9.0.20")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -45,6 +45,9 @@ namespace EcommerceApp.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<Guid?>("CreationKey")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("IsDefault")
                         .HasColumnType("bit");
 
@@ -68,6 +71,12 @@ namespace EcommerceApp.Migrations
                         .IsUnique()
                         .HasFilter("[IsDefault] = 1");
 
+                    b.HasIndex("UserId", "CreationKey")
+                        .IsUnique()
+                        .HasFilter("[CreationKey] IS NOT NULL");
+
+                    b.HasIndex("UserId", "Id");
+
                     b.ToTable("Addresses");
                 });
 
@@ -82,6 +91,9 @@ namespace EcommerceApp.Migrations
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("Email")
                         .HasMaxLength(256)
@@ -100,6 +112,9 @@ namespace EcommerceApp.Migrations
 
                     b.Property<DateTimeOffset?>("LockoutEnd")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("bit");
 
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
@@ -130,6 +145,8 @@ namespace EcommerceApp.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAtUtc");
+
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");
 
@@ -139,6 +156,51 @@ namespace EcommerceApp.Migrations
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
 
                     b.ToTable("AspNetUsers", (string)null);
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.AuditEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("EntityId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId", "AtUtc");
+
+                    b.HasIndex("EntityType", "EntityId", "AtUtc");
+
+                    b.ToTable("AuditEvents");
                 });
 
             modelBuilder.Entity("EcommerceApp.Models.Cart", b =>
@@ -163,6 +225,27 @@ namespace EcommerceApp.Migrations
                         .IsUnique();
 
                     b.ToTable("Carts");
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.CartMutation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CustomerKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.ToTable("CartMutations");
                 });
 
             modelBuilder.Entity("EcommerceApp.Models.Category", b =>
@@ -411,10 +494,22 @@ namespace EcommerceApp.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<decimal?>("CollectedAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("DeliveredAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<decimal>("DeliveryFee")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("DiscountTotal")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("FullName")
@@ -431,10 +526,16 @@ namespace EcommerceApp.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<DateTime?>("PaidAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("PricingVersion")
+                        .HasColumnType("int");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -450,6 +551,9 @@ namespace EcommerceApp.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<int?>("StudentIdentityId")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("Subtotal")
                         .HasColumnType("decimal(18,2)");
 
@@ -461,6 +565,18 @@ namespace EcommerceApp.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CompletedAtUtc");
+
+                    b.HasIndex("CreatedAt")
+                        .IsDescending();
+
+                    b.HasIndex("StudentIdentityId");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .IsDescending(false, true);
+
+                    b.HasIndex("UserId", "CompletedAtUtc");
+
                     b.HasIndex("UserId", "CreatedAt")
                         .IsDescending(false, true);
 
@@ -468,7 +584,10 @@ namespace EcommerceApp.Migrations
                         .IsUnique()
                         .HasFilter("[IdempotencyKey] IS NOT NULL");
 
-                    b.ToTable("Orders");
+                    b.ToTable("Orders", t =>
+                        {
+                            t.HasCheckConstraint("CK_Order_FinancialSnapshot", "[PricingVersion] = 0 OR ([Subtotal] >= 0 AND [DiscountTotal] >= 0 AND [DiscountTotal] <= [Subtotal] AND [DeliveryFee] = 15 AND [Total] = [Subtotal] - [DiscountTotal] + [DeliveryFee] AND ([CollectedAmount] IS NULL OR [CollectedAmount] = [Total]) AND ([CompletedAtUtc] IS NULL OR ([Status] = 3 AND [PaidAtUtc] IS NOT NULL AND [DeliveredAtUtc] IS NOT NULL AND [CollectedAmount] IS NOT NULL)))");
+                        });
                 });
 
             modelBuilder.Entity("EcommerceApp.Models.OrderItem", b =>
@@ -479,11 +598,21 @@ namespace EcommerceApp.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("CategoryIdSnapshot")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CategoryNameSnapshot")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<decimal>("CuttingFeeApplied")
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<bool>("CuttingSelected")
                         .HasColumnType("bit");
+
+                    b.Property<decimal>("DiscountAmount")
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("ImageUrl")
                         .IsRequired()
@@ -520,7 +649,90 @@ namespace EcommerceApp.Migrations
 
                     b.HasIndex("OrderId");
 
-                    b.ToTable("OrderItems");
+                    b.HasIndex("CategoryIdSnapshot", "OrderId");
+
+                    b.HasIndex("ProductId", "OrderId");
+
+                    b.ToTable("OrderItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderItem_Discount", "[DiscountAmount] >= 0 AND [DiscountAmount] <= [LineTotal]");
+                        });
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.OrderPromotion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CodeSnapshot")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime?>("ConsumedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CustomerKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<decimal>("DiscountAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("DiscountKind")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("NameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PromotionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReleaseReason")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("ReleasedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ReservedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("State")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("StudentIdentityId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ValueSnapshot")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique();
+
+                    b.HasIndex("PromotionId", "State");
+
+                    b.HasIndex("StudentIdentityId", "State");
+
+                    b.HasIndex("PromotionId", "CustomerKey", "State");
+
+                    b.ToTable("OrderPromotions", t =>
+                        {
+                            t.HasCheckConstraint("CK_Redemption_State", "[State] IN (0,1,2) AND [DiscountAmount] > 0 AND ([Kind] <> 0 OR [StudentIdentityId] IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("EcommerceApp.Models.PharmacyRequest", b =>
@@ -573,6 +785,9 @@ namespace EcommerceApp.Migrations
                         .HasColumnType("nvarchar(20)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .IsDescending();
 
                     b.HasIndex("UserId", "CreatedAt")
                         .IsDescending(false, true);
@@ -671,7 +886,13 @@ namespace EcommerceApp.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CategoryId");
+                    b.HasIndex("CategoryId", "Id");
+
+                    b.HasIndex("IsFeatured", "Id")
+                        .IsDescending(false, true);
+
+                    b.HasIndex("CategoryId", "IsFeatured", "Id")
+                        .IsDescending(false, true, false);
 
                     b.ToTable("Products", t =>
                         {
@@ -714,6 +935,343 @@ namespace EcommerceApp.Migrations
                         {
                             t.HasCheckConstraint("CK_ProductWeightTiers_ValidRange", "[FromKg] > 0 AND [ToKg] > [FromKg] AND [PricePerKg] > 0");
                         });
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.Promotion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Audience")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("DiscountKind")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("EndsAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("GlobalLimit")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("MaximumDiscount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("MinimumSubtotal")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("PerCustomerLimit")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("StartsAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("Value")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasFilter("[Code] IS NOT NULL");
+
+                    b.ToTable("Promotions", t =>
+                        {
+                            t.HasCheckConstraint("CK_Promotion_Kind", "([Kind] = 0 AND [Id] = 1 AND [Code] IS NULL AND [DiscountKind] = 0 AND [Value] = 10) OR ([Kind] = 1 AND [Code] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Promotion_Limits", "([GlobalLimit] IS NULL OR [GlobalLimit] > 0) AND ([PerCustomerLimit] IS NULL OR [PerCustomerLimit] > 0) AND ([StartsAtUtc] IS NULL OR [EndsAtUtc] IS NULL OR [EndsAtUtc] > [StartsAtUtc])");
+
+                            t.HasCheckConstraint("CK_Promotion_Value", "[Value] > 0 AND [DiscountKind] IN (0,1) AND ([DiscountKind] <> 0 OR [Value] <= 100) AND [MinimumSubtotal] >= 0 AND ([MaximumDiscount] IS NULL OR [MaximumDiscount] > 0)");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Audience = 1,
+                            CreatedAtUtc = new DateTime(2026, 9, 23, 0, 0, 0, 0, DateTimeKind.Utc),
+                            DiscountKind = 0,
+                            Enabled = true,
+                            Kind = 0,
+                            MinimumSubtotal = 0m,
+                            Name = "خصم الطلاب 10%",
+                            RowVersion = new byte[0],
+                            Value = 10m
+                        });
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.PromotionCustomer", b =>
+                {
+                    b.Property<int>("PromotionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("PromotionId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PromotionCustomers");
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.Refund", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CompletedBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<decimal>("DeliveryAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("DisbursementReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<decimal>("MerchandiseAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("State")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompletedAtUtc");
+
+                    b.HasIndex("DisbursementReference")
+                        .IsUnique()
+                        .HasFilter("[DisbursementReference] IS NOT NULL");
+
+                    b.HasIndex("OrderId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId", "State");
+
+                    b.ToTable("Refunds", t =>
+                        {
+                            t.HasCheckConstraint("CK_Refund_Amounts", "[State] IN (0,1,2) AND [MerchandiseAmount] >= 0 AND [DeliveryAmount] >= 0 AND [MerchandiseAmount] + [DeliveryAmount] > 0 AND ([State] <> 1 OR ([CompletedAtUtc] IS NOT NULL AND [DisbursementReference] IS NOT NULL))");
+                        });
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.RefundItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("OrderItemId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RefundId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderItemId");
+
+                    b.HasIndex("RefundId", "OrderItemId")
+                        .IsUnique();
+
+                    b.ToTable("RefundItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_RefundItem_Amount", "[Amount] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.StudentIdentity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CurrentUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<bool>("IsVerified")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("VerifiedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurrentUserId")
+                        .IsUnique()
+                        .HasFilter("[CurrentUserId] IS NOT NULL");
+
+                    b.HasIndex("Fingerprint")
+                        .IsUnique();
+
+                    b.ToTable("StudentIdentities");
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.StudentKeyMetadata", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("KeyDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("StudentKeyMetadata");
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.StudentVerificationApplication", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("DecidedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DocumentKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("EvidenceDeletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("HoldReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ProtectedStudentNumber")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<bool>("RetentionHold")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ReviewerId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("State")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Fingerprint");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasFilter("[State] = 0 AND [UserId] IS NOT NULL");
+
+                    b.HasIndex("State", "SubmittedAtUtc");
+
+                    b.ToTable("StudentApplications");
                 });
 
             modelBuilder.Entity("EcommerceApp.Models.UserFavorite", b =>
@@ -952,9 +1510,16 @@ namespace EcommerceApp.Migrations
 
             modelBuilder.Entity("EcommerceApp.Models.Order", b =>
                 {
+                    b.HasOne("EcommerceApp.Models.StudentIdentity", "StudentIdentity")
+                        .WithMany()
+                        .HasForeignKey("StudentIdentityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("EcommerceApp.Models.ApplicationUser", "User")
                         .WithMany("Orders")
                         .HasForeignKey("UserId");
+
+                    b.Navigation("StudentIdentity");
 
                     b.Navigation("User");
                 });
@@ -968,6 +1533,32 @@ namespace EcommerceApp.Migrations
                         .IsRequired();
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.OrderPromotion", b =>
+                {
+                    b.HasOne("EcommerceApp.Models.Order", "Order")
+                        .WithOne("Promotion")
+                        .HasForeignKey("EcommerceApp.Models.OrderPromotion", "OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EcommerceApp.Models.Promotion", "Promotion")
+                        .WithMany()
+                        .HasForeignKey("PromotionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EcommerceApp.Models.StudentIdentity", "StudentIdentity")
+                        .WithMany()
+                        .HasForeignKey("StudentIdentityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Order");
+
+                    b.Navigation("Promotion");
+
+                    b.Navigation("StudentIdentity");
                 });
 
             modelBuilder.Entity("EcommerceApp.Models.PharmacyRequestItem", b =>
@@ -1001,6 +1592,75 @@ namespace EcommerceApp.Migrations
                         .IsRequired();
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.PromotionCustomer", b =>
+                {
+                    b.HasOne("EcommerceApp.Models.Promotion", "Promotion")
+                        .WithMany("Customers")
+                        .HasForeignKey("PromotionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EcommerceApp.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Promotion");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.Refund", b =>
+                {
+                    b.HasOne("EcommerceApp.Models.Order", "Order")
+                        .WithMany("Refunds")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.RefundItem", b =>
+                {
+                    b.HasOne("EcommerceApp.Models.OrderItem", "OrderItem")
+                        .WithMany()
+                        .HasForeignKey("OrderItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EcommerceApp.Models.Refund", "Refund")
+                        .WithMany("Items")
+                        .HasForeignKey("RefundId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("OrderItem");
+
+                    b.Navigation("Refund");
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.StudentIdentity", b =>
+                {
+                    b.HasOne("EcommerceApp.Models.ApplicationUser", "CurrentUser")
+                        .WithMany()
+                        .HasForeignKey("CurrentUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CurrentUser");
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.StudentVerificationApplication", b =>
+                {
+                    b.HasOne("EcommerceApp.Models.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("EcommerceApp.Models.UserFavorite", b =>
@@ -1100,6 +1760,10 @@ namespace EcommerceApp.Migrations
             modelBuilder.Entity("EcommerceApp.Models.Order", b =>
                 {
                     b.Navigation("OrderItems");
+
+                    b.Navigation("Promotion");
+
+                    b.Navigation("Refunds");
                 });
 
             modelBuilder.Entity("EcommerceApp.Models.PharmacyRequest", b =>
@@ -1112,6 +1776,16 @@ namespace EcommerceApp.Migrations
                     b.Navigation("UserFavorites");
 
                     b.Navigation("WeightTiers");
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.Promotion", b =>
+                {
+                    b.Navigation("Customers");
+                });
+
+            modelBuilder.Entity("EcommerceApp.Models.Refund", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

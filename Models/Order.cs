@@ -19,7 +19,9 @@ namespace EcommerceApp.Models
         Delivered,
         
         [Display(Name = "ملغي")]
-        Canceled
+        Canceled,
+        [Display(Name = "تعذر التسليم")]
+        FailedDelivery
     }
 
     public class Order
@@ -65,6 +67,18 @@ namespace EcommerceApp.Models
         public decimal Total { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+        // 0 identifies legacy orders: no payment/completion facts may be inferred.
+        public int PricingVersion { get; set; }
+        [Column(TypeName = "decimal(18,2)")] public decimal DiscountTotal { get; set; }
+        [Column(TypeName = "decimal(18,2)")] public decimal? CollectedAmount { get; set; }
+        public DateTime? PaidAtUtc { get; set; }
+        public DateTime? DeliveredAtUtc { get; set; }
+        public DateTime? CompletedAtUtc { get; set; }
+        public int? StudentIdentityId { get; set; }
+        public StudentIdentity? StudentIdentity { get; set; }
+        public OrderPromotion? Promotion { get; set; }
+        public List<Refund> Refunds { get; set; } = [];
 
         public List<OrderItem> OrderItems { get; set; } = new();
 

@@ -24,10 +24,37 @@ namespace EcommerceApp.Data
         public DbSet<ProductWeightTier> ProductWeightTiers { get; set; }
         public DbSet<UserFavorite> UserFavorites { get; set; }
         public DbSet<NotificationRead> NotificationReads { get; set; }
+        public DbSet<StudentIdentity> StudentIdentities => Set<StudentIdentity>();
+        public DbSet<StudentVerificationApplication> StudentApplications => Set<StudentVerificationApplication>();
+        public DbSet<Promotion> Promotions => Set<Promotion>();
+        public DbSet<PromotionCustomer> PromotionCustomers => Set<PromotionCustomer>();
+        public DbSet<OrderPromotion> OrderPromotions => Set<OrderPromotion>();
+        public DbSet<Refund> Refunds => Set<Refund>();
+        public DbSet<RefundItem> RefundItems => Set<RefundItem>();
+        public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+        public DbSet<StudentKeyMetadata> StudentKeyMetadata => Set<StudentKeyMetadata>();
+        public DbSet<CartMutation> CartMutations => Set<CartMutation>();
+
+        private void ProtectAuditHistory()
+        {
+            if (ChangeTracker.Entries<AuditEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+                throw new InvalidOperationException("Audit events are append-only.");
+        }
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            ProtectAuditHistory();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            ProtectAuditHistory();
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder); 
+            CommerceModelConfiguration.Configure(modelBuilder);
 
             modelBuilder.Entity<Order>()
                 .HasIndex(o => new { o.UserId, o.IdempotencyKey })
@@ -64,6 +91,31 @@ namespace EcommerceApp.Data
                 .WithMany(c => c.Products)
                 .HasForeignKey(p => p.CategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // Catalog reads greatly outnumber catalog writes. These indexes match the
+            // category paging, featured products, and bounded home-section query shapes.
+            modelBuilder.Entity<Product>()
+                .HasIndex(p => new { p.CategoryId, p.Id });
+            modelBuilder.Entity<Product>()
+                .HasIndex(p => new { p.IsFeatured, p.Id })
+                .IsDescending(false, true);
+            modelBuilder.Entity<Product>()
+                .HasIndex(p => new { p.CategoryId, p.IsFeatured, p.Id })
+                .IsDescending(false, true, false);
+
+            modelBuilder.Entity<Address>()
+                .HasIndex(a => new { a.UserId, a.Id });
+
+            modelBuilder.Entity<Order>()
+                .HasIndex(o => o.CreatedAt)
+                .IsDescending();
+            modelBuilder.Entity<Order>()
+                .HasIndex(o => new { o.Status, o.CreatedAt })
+                .IsDescending(false, true);
+
+            modelBuilder.Entity<PharmacyRequest>()
+                .HasIndex(r => r.CreatedAt)
+                .IsDescending();
 
             modelBuilder.Entity<ProductWeightTier>()
                 .HasIndex(t => new { t.ProductId, t.FromKg, t.ToKg })

@@ -2,4 +2,7 @@
 @using EcommerceApp
 @using EcommerceApp.Models
 @using EcommerceApp.Helpers
+@using EcommerceApp.Authorization
+@using Microsoft.AspNetCore.Authorization
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
 @addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
