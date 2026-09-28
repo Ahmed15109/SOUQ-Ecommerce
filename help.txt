@@ -1,0 +1,1729 @@
+﻿# SOUQ / AL-BARAKA — MASTER PROJECT & PRODUCTION HANDOFF
+
+Last context update: September 28, 2026
+
+IMPORTANT:
+Read this entire handoff before suggesting or executing any changes.
+
+You are taking over an ASP.NET Core MVC e-commerce project called:
+
+SOUQ / Al-Baraka
+
+Production website:
+https://marketalbaraka.com
+
+WWW:
+https://www.marketalbaraka.com
+
+When receiving this context:
+
+- Do NOT restart the setup from scratch.
+- Do NOT assume the server is new.
+- Do NOT change the architecture or database provider without a strong technical reason.
+- Do NOT enable automatic production migrations.
+- Do NOT ask me to send passwords, connection strings, private keys, tokens, or other secrets in chat.
+- Prefer ONE-LINE copy/paste Linux commands when working interactively.
+- Before any destructive command, inspect the current state first.
+- Preserve the live production site whenever possible.
+- The website is already deployed and was working successfully at the end of the setup session.
+
+
+==================================================
+1. PROJECT OVERVIEW
+==================================================
+
+Project type:
+
+ASP.NET Core MVC E-Commerce
+
+Framework:
+
+.NET 9
+
+Main project:
+
+EcommerceApp.csproj
+
+Solution:
+
+EcommerceApp.sln
+
+Production DLL:
+
+EcommerceApp.dll
+
+Hosting model:
+
+ASP.NET Core top-level hosting in Program.cs.
+
+There is no Startup.cs.
+
+Target framework:
+
+net9.0
+
+The project was inspected/built locally using approximately:
+
+.NET SDK:
+9.0.318
+
+Runtime / ASP.NET Core:
+9.0.20
+
+global.json requests:
+
+SDK 9.0.318
+with latestPatch roll-forward.
+
+The production server has:
+
+.NET SDK:
+9.0.121
+
+.NET Runtime:
+9.0.20
+
+ASP.NET Core Runtime:
+9.0.20
+
+The intended deployment strategy is:
+
+BUILD + TEST + PUBLISH OFF-SERVER
+
+Then transfer the published artifact to the VPS.
+
+This is intentional because the VPS has limited resources.
+
+
+==================================================
+2. DATABASE
+==================================================
+
+ORM:
+
+Entity Framework Core 9.0.20
+
+Provider:
+
+Microsoft.EntityFrameworkCore.SqlServer 9.0.20
+
+dotnet-ef:
+
+9.0.20
+
+DbContext:
+
+EcommerceApp.Data.AppDbContext
+
+Production database engine:
+
+Microsoft SQL Server 2022 Express
+
+Installed SQL Server version was approximately:
+
+16.0.4295.3-1
+
+Production database:
+
+Souq
+
+Application SQL login:
+
+souq_app
+
+IMPORTANT:
+
+Do NOT store the SQL password in this handoff.
+
+Do NOT ask me to paste the SQL password into chat.
+
+The following database setup was completed:
+
+- SQL Server 2022 Express installed.
+- Database "Souq" created.
+- Login "souq_app" created.
+- Database user mapping created.
+- Login was tested successfully using sqlcmd.
+
+There was previously a typo login:
+
+soug_app
+
+That incorrect login was removed.
+
+The correct mapping is:
+
+souq_app -> souq_app
+
+The database was verified to contain:
+
+31 tables.
+
+SQL Server port 1433 is NOT publicly exposed.
+
+The firewall does not expose SQL Server to the internet.
+
+The application uses SQL Server-specific behavior/features.
+
+Therefore:
+
+Switching to PostgreSQL, MySQL, SQLite, etc. is NOT a simple connection-string change.
+
+
+==================================================
+3. PRODUCTION MIGRATIONS
+==================================================
+
+Production startup migrations are intentionally disabled.
+
+Do NOT automatically run migrations during normal production startup.
+
+Relevant configuration includes:
+
+Database__ApplyMigrationsOnStartup=false
+
+Database__SeedIdentityOnStartup=false
+
+For an EXISTING production database, the preferred migration process is approximately:
+
+Backup
+→ Restore to staging/test environment
+→ Run migration preflight
+→ Generate/review migration script
+→ Rehearse migration
+→ Apply during maintenance window
+→ Validate production
+
+The repository contains:
+
+scripts/migration-preflight.sql
+
+For a brand-new controlled database:
+
+dotnet ef database update
+
+may be appropriate.
+
+However:
+
+Do NOT assume that command is appropriate for an existing production database.
+
+Never casually enable automatic production migrations.
+
+
+==================================================
+4. VPS / HOSTING
+==================================================
+
+Hosting provider:
+
+Hostinger
+
+Plan:
+
+KVM 1
+
+The owner intentionally chose to continue using KVM 1.
+
+Do NOT immediately recommend upgrading the VPS unless actual measurements show that resources are the cause of a problem.
+
+Operating system:
+
+Ubuntu 22.04.5 LTS
+
+Kernel at setup time:
+
+5.15.0-194
+
+Approximate VPS resources:
+
+1 vCPU
+3.8 GB RAM
+~49 GB disk
+
+Swap:
+
+2 GB enabled
+
+Public IPv4:
+
+217.65.146.94
+
+Hostname:
+
+srv2014637.hstgr.cloud
+
+VPS location:
+
+France
+
+Administrative SSH access was performed using root during setup.
+
+Example:
+
+ssh root@217.65.146.94
+
+IMPORTANT:
+
+Never ask me to paste the root password into chat.
+
+
+==================================================
+5. DOMAIN / DNS
+==================================================
+
+Domain:
+
+marketalbaraka.com
+
+WWW:
+
+www.marketalbaraka.com
+
+Registrar:
+
+Dynadot
+
+DNS was changed from parking configuration to Dynadot DNS.
+
+Records:
+
+A
+@
+217.65.146.94
+
+A
+www
+217.65.146.94
+
+TTL used during setup:
+
+5 minutes
+
+DNS propagation was verified using:
+
+dig @1.1.1.1
+
+Both:
+
+marketalbaraka.com
+
+and:
+
+www.marketalbaraka.com
+
+resolved successfully to:
+
+217.65.146.94
+
+
+==================================================
+6. FIREWALL
+==================================================
+
+UFW is installed and enabled.
+
+Allowed profiles/services:
+
+OpenSSH
+
+Nginx Full
+
+The primary publicly exposed ports are therefore:
+
+22
+80
+443
+
+SQL Server port:
+
+1433
+
+is NOT publicly exposed.
+
+Do not expose port 1433 unless there is a specific, justified requirement and an appropriate firewall/security plan.
+
+
+==================================================
+7. NGINX
+==================================================
+
+Nginx is installed and acts as the reverse proxy in front of ASP.NET Core/Kestrel.
+
+Kestrel is NOT intended to be exposed directly to the internet.
+
+ASP.NET Core listens locally on:
+
+http://127.0.0.1:5000
+
+Nginx proxies requests to:
+
+127.0.0.1:5000
+
+The Nginx configuration includes the required forwarded headers such as:
+
+Host
+
+X-Forwarded-For
+
+X-Forwarded-Proto
+
+This is important because the production application uses HTTPS-aware behavior.
+
+Proxy timeout was configured to approximately:
+
+90 seconds
+
+This matters because malware scanning can take up to approximately 60 seconds.
+
+Upload body size was configured to approximately:
+
+7M
+
+because the application requires an upload limit above 6 MiB.
+
+The default Nginx site was removed.
+
+The Nginx configuration was syntax-tested successfully.
+
+
+==================================================
+8. HTTPS / SSL
+==================================================
+
+Certbot is installed.
+
+A Let's Encrypt certificate was successfully issued and deployed for:
+
+marketalbaraka.com
+
+www.marketalbaraka.com
+
+At issuance time, the certificate expiration date was approximately:
+
+December 27, 2026
+
+Automatic certificate renewal was configured.
+
+The production site was successfully tested at:
+
+https://marketalbaraka.com
+
+A test using:
+
+curl -I https://marketalbaraka.com
+
+returned:
+
+HTTP/1.1 200 OK
+
+Security headers were also visible.
+
+IMPORTANT NOTE:
+
+During setup, directly accessing Kestrel over plain HTTP produced an HTTP 500 related to antiforgery/Secure cookies because the application uses behavior equivalent to:
+
+Cookie.SecurePolicy = Always
+
+This was expected when bypassing the HTTPS reverse proxy.
+
+Do NOT conclude that production is broken based only on direct HTTP-to-Kestrel testing.
+
+The real production request path is:
+
+Internet
+→ HTTPS
+→ Nginx
+→ forwarded HTTPS information
+→ Kestrel
+
+
+==================================================
+9. APPLICATION DEPLOYMENT LOCATION
+==================================================
+
+Production application directory:
+
+/var/www/souq/current
+
+Working directory:
+
+/var/www/souq/current
+
+Production executable:
+
+/usr/bin/dotnet /var/www/souq/current/EcommerceApp.dll
+
+Linux application user:
+
+souq
+
+The user's shell is:
+
+/usr/sbin/nologin
+
+The web application does NOT normally run as root.
+
+
+==================================================
+10. SYSTEMD SERVICE
+==================================================
+
+Service file:
+
+/etc/systemd/system/souq.service
+
+Its configuration is approximately:
+
+[Unit]
+Description=SOUQ ASP.NET Core Application
+After=network.target mssql-server.service
+
+[Service]
+WorkingDirectory=/var/www/souq/current
+ExecStart=/usr/bin/dotnet /var/www/souq/current/EcommerceApp.dll
+Restart=always
+RestartSec=5
+User=souq
+Group=souq
+EnvironmentFile=/etc/souq.env
+
+[Install]
+WantedBy=multi-user.target
+
+Service name:
+
+souq
+
+The service is enabled.
+
+Useful commands:
+
+systemctl status souq
+
+systemctl restart souq
+
+systemctl stop souq
+
+systemctl start souq
+
+Logs:
+
+journalctl -u souq
+
+At the end of the deployment session:
+
+souq.service was:
+
+ACTIVE (RUNNING)
+
+
+==================================================
+11. PRODUCTION ENVIRONMENT
+==================================================
+
+Production environment configuration is stored in:
+
+/etc/souq.env
+
+This file contains configuration and secrets.
+
+DO NOT run:
+
+cat /etc/souq.env
+
+when sharing the terminal screen, screenshots, or logs with another person or AI.
+
+Do NOT send the contents of this file to an AI model.
+
+Keep it restricted.
+
+Production environment:
+
+ASPNETCORE_ENVIRONMENT=Production
+
+The application requires production configuration including:
+
+- SQL Server connection string
+- Absolute public upload path
+- Absolute private upload path
+- Data Protection key path
+- Data Protection certificate path/password
+- Stable 32-byte Base64 student fingerprint key
+- Malware scanner executable path
+- Domain/public origin configuration
+- Other production validation requirements
+
+Optional integrations/configuration include:
+
+SMTP
+
+Redis
+
+Redis is NOT currently a hard requirement.
+
+A warning was seen indicating process-local sessions/cache.
+
+That is acceptable for the current single-instance deployment.
+
+
+==================================================
+12. UPLOAD STORAGE
+==================================================
+
+Persistent user uploads are stored OUTSIDE the deployment directory.
+
+Directories:
+
+/var/lib/souq/uploads/public
+
+/var/lib/souq/uploads/private
+
+Data Protection directory:
+
+/var/lib/souq/dataprotection
+
+Ownership:
+
+souq:souq
+
+Public product uploads use:
+
+Uploads:PublicRootPath
+
+Product subdirectory:
+
+products
+
+Public product URLs look approximately like:
+
+/uploads/products/<guid>.webp
+
+Private uploads use:
+
+Uploads:PrivateRootPath
+
+Known private subdirectories include:
+
+pharmacy
+
+students
+
+Production requires absolute filesystem paths.
+
+IMPORTANT:
+
+Do NOT store persistent user uploads inside:
+
+/var/www/souq/current
+
+because deployment replacement could delete them.
+
+The "souq" service user requires read/write/delete permissions on the upload roots.
+
+
+==================================================
+13. MALWARE SCANNER
+==================================================
+
+Production validation requires a malware scanner.
+
+The scanner configuration must reference an existing executable using an absolute path.
+
+Do NOT assume that any generic antivirus package installed on the VPS automatically satisfies the application's malware scanner interface.
+
+A Hostinger/Monarx repository was visible during setup.
+
+However:
+
+It was NOT assumed that Monarx directly satisfies the scanner interface expected by this application.
+
+If malware scanner problems occur:
+
+Inspect the current project implementation and production configuration before changing server packages.
+
+
+==================================================
+14. DATA PROTECTION
+==================================================
+
+ASP.NET Core Data Protection persistent material is stored under:
+
+/var/lib/souq/dataprotection
+
+Production configuration includes persistent key/certificate configuration.
+
+IMPORTANT:
+
+Do NOT delete this directory during deployments.
+
+It should be included in the backup strategy together with:
+
+- database
+- uploads
+- critical production configuration
+
+
+==================================================
+15. IDENTITY / ROLES / SUPERADMIN
+==================================================
+
+The application uses ASP.NET Core Identity.
+
+IdentitySeeder handles application roles.
+
+Normal production startup identity seeding is disabled.
+
+A controlled one-off operation exists:
+
+Operations:SeedIdentityOnly
+
+This was required because roles such as "User" must exist before normal registration behavior can safely depend on them.
+
+A one-off Identity bootstrap was executed successfully.
+
+Logs confirmed:
+
+"Successfully created the configured initial SuperAdmin account."
+
+Then:
+
+"Identity bootstrap completed; the one-off process will now exit."
+
+Current SuperAdmin email:
+
+superadmin@shopnow.com
+
+DO NOT store the SuperAdmin password in this handoff.
+
+Later, it was discovered that the original password was not known with confidence.
+
+Therefore, a controlled production-safe SuperAdmin password reset operation was added to the application.
+
+
+==================================================
+16. SUPERADMIN PASSWORD RESET FEATURE
+==================================================
+
+Codex modified the project to implement a controlled one-off SuperAdmin password reset.
+
+Files changed at that time included:
+
+Program.cs
+
+New file:
+
+Data/SuperAdminPasswordReset.cs
+
+New tests:
+
+tests/EcommerceApp.Tests/SuperAdminPasswordResetTests.cs
+
+The operation requires:
+
+Operations__ResetSuperAdminPasswordOnly=true
+
+SuperAdmin__Email
+
+SuperAdmin__Password
+
+The implementation:
+
+- Verifies that the account exists.
+- Verifies that the account is a SuperAdmin.
+- Uses ASP.NET Core Identity's password reset token API.
+- Does NOT log the password.
+- Exits before normal web-server startup.
+- Rejects conflicting operational modes.
+
+After implementation:
+
+dotnet build EcommerceApp.csproj -c Release
+
+completed successfully with:
+
+0 warnings
+0 errors
+
+Then:
+
+dotnet test -c Release
+
+completed with:
+
+158 passed
+0 failed
+0 skipped
+
+
+==================================================
+17. PASSWORD RESET DEPLOYMENT
+==================================================
+
+After adding the password reset feature, the application was published locally using:
+
+dotnet publish EcommerceApp.csproj -c Release -o .\publish
+
+The publish output was compressed:
+
+Compress-Archive -Path .\publish\* -DestinationPath .\souq-publish.zip -Force
+
+The archive was uploaded from Windows to the VPS using SCP:
+
+scp .\souq-publish.zip root@217.65.146.94:/var/www/souq/souq-publish-new.zip
+
+The archive was approximately:
+
+52 MB
+
+On the server:
+
+- The souq service was stopped.
+- The previous deployment was temporarily moved to:
+  /var/www/souq/current-old
+- A new:
+  /var/www/souq/current
+  directory was created.
+- The new archive was extracted there.
+- Ownership was set to:
+  souq:souq
+- The service was started.
+- The service was verified as active.
+
+After the new deployment and SuperAdmin login were successfully validated:
+
+/var/www/souq/current-old
+
+was deleted.
+
+The uploaded deployment archive:
+
+/var/www/souq/souq-publish-new.zip
+
+was also deleted.
+
+Therefore:
+
+Do NOT assume that /var/www/souq/current-old is still available as a rollback deployment.
+
+
+==================================================
+18. IMPORTANT LESSON FROM MANUAL ONE-OFF EXECUTION
+==================================================
+
+During manual execution of the SuperAdmin password reset operation, production validation initially failed.
+
+The application depends on:
+
+- environment variables
+- WorkingDirectory
+- web root/content root behavior
+- production configuration
+
+Running:
+
+dotnet /var/www/souq/current/EcommerceApp.dll
+
+while the shell was located in:
+
+/root
+
+caused an exception similar to:
+
+System.ArgumentNullException:
+Value cannot be null.
+(Parameter 'path1')
+
+inside:
+
+EcommerceApp.Options.UploadSettings.ResolvePublicRoot(...)
+
+The upload environment variables themselves were checked.
+
+Both:
+
+Uploads__PublicRootPath
+
+and:
+
+Uploads__PrivateRootPath
+
+were present.
+
+It was also verified that:
+
+sudo -u souq -E
+
+could see those upload environment variables.
+
+The key issue was the application's working directory/context.
+
+After changing to:
+
+cd /var/www/souq/current
+
+and running:
+
+sudo -u souq -E /usr/bin/dotnet ./EcommerceApp.dll
+
+the operation behaved correctly.
+
+IMPORTANT LESSON:
+
+Any manual one-off production execution should reproduce the systemd service context as closely as possible.
+
+Especially:
+
+WorkingDirectory=/var/www/souq/current
+
+Environment configuration from:
+/etc/souq.env
+
+User:
+souq
+
+Environment:
+Production
+
+Do NOT execute the DLL from /root and assume that behavior is equivalent to systemd.
+
+
+==================================================
+19. SUCCESSFUL SUPERADMIN RESET
+==================================================
+
+The SuperAdmin password reset ultimately completed successfully.
+
+The application logged:
+
+"SuperAdmin password reset completed; the one-off process will now exit."
+
+Temporary password files were used during the procedure.
+
+Paths used at different points included:
+
+/root/.souq-reset-pass
+
+/var/lib/souq/.reset-pass
+
+/run/souq-reset-pass
+
+These temporary password files were deleted after the successful reset.
+
+Environment variables containing the temporary password were also unset.
+
+Do NOT assume those temporary files still exist.
+
+They SHOULD NOT exist.
+
+After cleanup:
+
+systemctl start souq
+
+was executed.
+
+The service was verified as:
+
+Active: active (running)
+
+The production website was then opened.
+
+SuperAdmin login was tested manually.
+
+Login succeeded using:
+
+superadmin@shopnow.com
+
+and the new password known only to the project owner.
+
+Therefore, the last confirmed state is:
+
+SUPERADMIN LOGIN WORKS.
+
+
+==================================================
+20. PRODUCTION STATUS — LAST VERIFIED
+==================================================
+
+Last confirmed production state:
+
+DNS:
+OK
+
+Nginx:
+OK
+
+HTTPS:
+OK
+
+Let's Encrypt:
+OK
+
+ASP.NET Core systemd service:
+ACTIVE / RUNNING
+
+Kestrel:
+127.0.0.1:5000
+
+SQL Server:
+RUNNING
+
+Database:
+Souq
+
+Database tables:
+31
+
+Application database login:
+souq_app
+
+Persistent upload directories:
+CREATED
+
+Persistent Data Protection directory:
+CREATED
+
+SuperAdmin:
+EXISTS
+
+SuperAdmin password:
+RESET SUCCESSFULLY
+
+SuperAdmin login:
+MANUALLY TESTED SUCCESSFULLY
+
+Previous deployment backup:
+REMOVED AFTER VALIDATION
+
+Uploaded deployment ZIP:
+REMOVED AFTER VALIDATION
+
+
+==================================================
+21. WHATSAPP CHANGE
+==================================================
+
+The project required a change to the WhatsApp destination.
+
+The required WhatsApp group link is:
+
+https://chat.whatsapp.com/GuLfFrJTNkv6EaMfpDkooN?s=cl&p=a&ilr=4&iam=0
+
+The requested code change was:
+
+Search the entire repository and replace ONLY the WhatsApp destination while preserving the existing UI/design.
+
+IMPORTANT:
+
+In the actual URL use:
+
+&
+
+not:
+
+\&
+
+If the WhatsApp button/link stops working:
+
+Inspect the current source/deployed version and verify that the expected URL is still present.
+
+
+==================================================
+22. PAYMENTS / WHATSAPP / EXTERNAL SERVICES
+==================================================
+
+According to the latest project audit:
+
+There is no integrated payment gateway.
+
+WhatsApp is currently a public hyperlink.
+
+There is no WhatsApp API integration.
+
+SMTP is optional.
+
+Redis is optional.
+
+Do NOT assume external payment processing exists without inspecting the current codebase.
+
+
+==================================================
+23. RESOURCE CONSTRAINTS
+==================================================
+
+Current VPS:
+
+1 vCPU
+approximately 4 GB RAM
+
+The same VPS currently runs:
+
+Ubuntu
+SQL Server
+ASP.NET Core / Kestrel
+Nginx
+
+The VPS is intentionally Hostinger KVM 1.
+
+The owner does NOT currently want to upgrade the VPS.
+
+Do NOT begin troubleshooting by saying:
+
+"Upgrade the VPS."
+
+First inspect actual measurements such as:
+
+free -h
+
+df -h
+
+top / htop
+
+systemctl status
+
+journalctl
+
+SQL Server memory usage
+
+Kestrel memory usage
+
+disk usage
+
+Make infrastructure recommendations only after collecting evidence.
+
+If SQL Server eventually becomes unsuitable on the same VPS, separating the database from the web server is one possible future architecture.
+
+That is NOT currently an approved infrastructure change.
+
+
+==================================================
+24. SECURITY STATUS / REMAINING TODO
+==================================================
+
+Security work already completed includes:
+
+- UFW enabled.
+- SSH/HTTP/HTTPS allowed.
+- SQL Server not publicly exposed.
+- Application runs as "souq", not root.
+- HTTPS enabled.
+- Production secrets kept outside Git.
+- /etc/souq.env used for production configuration.
+- Persistent storage separated from deployment.
+- Temporary SuperAdmin password files deleted.
+
+However:
+
+Some production hardening work remains.
+
+IMPORTANT TODO:
+
+1. Rotate any SQL passwords that may have been exposed during the setup process.
+
+Any SQL password that appeared in chat/screenshots during setup should be treated as compromised.
+
+Do NOT repeat old passwords.
+
+Do NOT ask me to paste them.
+
+Generate/use new credentials safely when performing rotation.
+
+2. Create a non-root sudo administrator user.
+
+3. Configure SSH key authentication.
+
+4. After SSH key access is verified, harden SSH and consider disabling direct root password login.
+
+5. Create a backup strategy for:
+
+- SQL database
+- user uploads
+- Data Protection material
+- critical production configuration
+
+6. Tune SQL Server memory/resources appropriately for the ~4 GB VPS.
+
+7. Configure appropriate monitoring/log rotation/disk monitoring.
+
+These tasks were POSTPONED.
+
+Do NOT mark them as completed.
+
+
+==================================================
+25. BACKUPS
+==================================================
+
+Paid Hostinger daily backups were skipped due to budget.
+
+Therefore:
+
+Do NOT assume that automatic provider backups exist.
+
+Before destructive production operations:
+
+VERIFY BACKUPS FIRST.
+
+Critical data includes:
+
+Database
+
+Uploads
+
+Data Protection material
+
+Production configuration
+
+Do not perform major destructive database operations without a backup/recovery plan.
+
+
+==================================================
+26. DEPLOYMENT STRATEGY
+==================================================
+
+Because the VPS has limited resources:
+
+PREFERRED DEPLOYMENT:
+
+Build + Test + Publish on the development machine.
+
+Then upload the publish artifact to the VPS.
+
+Avoid heavy compilation on the production VPS unless necessary.
+
+Typical LOCAL workflow:
+
+dotnet build EcommerceApp.csproj -c Release
+
+dotnet test -c Release
+
+dotnet publish EcommerceApp.csproj -c Release -o .\publish
+
+Compress the publish output.
+
+Upload using SCP.
+
+Typical SERVER workflow:
+
+1. Stop application service.
+
+2. Preserve current deployment temporarily if rollback is required.
+
+3. Extract the new deployment into:
+
+/var/www/souq/current
+
+4. Set ownership:
+
+souq:souq
+
+5. Start service.
+
+6. Check:
+
+systemctl status souq
+
+7. Inspect:
+
+journalctl -u souq
+
+8. Test production HTTPS.
+
+9. Test critical application functionality.
+
+10. Only after validation, remove temporary rollback/deployment artifacts.
+
+IMPORTANT:
+
+Persistent uploads and Data Protection material must never be deleted during application deployment.
+
+
+==================================================
+27. PRODUCTION VALIDATION
+==================================================
+
+The application has strict Production configuration validation.
+
+If the application fails to start:
+
+Do NOT immediately assume the code is broken.
+
+Inspect the logs first.
+
+A missing production configuration value can intentionally prevent startup.
+
+Known production configuration areas include:
+
+SQL connection
+
+Upload paths
+
+Data Protection
+
+Certificate configuration
+
+Student fingerprint key
+
+Malware scanner
+
+Public origin/domain
+
+AllowedHosts
+
+QuestPDF license/configuration
+
+Operational flags
+
+Known values used during troubleshooting included:
+
+AllowedHosts:
+
+marketalbaraka.com;www.marketalbaraka.com
+
+ShopSettings PublicOrigin:
+
+https://marketalbaraka.com
+
+QuestPDF License:
+
+Community
+
+However:
+
+Always treat the CURRENT code/configuration as the source of truth.
+
+
+==================================================
+28. QUESTPDF
+==================================================
+
+Known QuestPDF configuration:
+
+License:
+Community
+
+During manual one-off execution:
+
+Missing QuestPDF license configuration caused production validation to fail.
+
+If a future startup error references QuestPDF:
+
+Check current environment/appsettings configuration before changing application code.
+
+
+==================================================
+29. GIT / SOURCE CONTROL
+==================================================
+
+At the time of the original audit:
+
+Branch:
+
+main
+
+Working tree:
+
+clean
+
+Tracking:
+
+origin/main
+
+Latest inspected commit subject:
+
+Production launch release
+
+HOWEVER:
+
+Codex later implemented the SuperAdmin password reset feature.
+
+At that time Codex explicitly reported:
+
+No commit and no push were performed for those changes.
+
+Therefore:
+
+DO NOT assume that the remote Git repository contains every change currently deployed to production.
+
+Before modifying/resetting the repository, inspect:
+
+git status
+
+git log
+
+git diff
+
+Do NOT perform:
+
+git reset --hard
+
+or destructive checkout/reset operations until important uncommitted changes have been identified and preserved.
+
+The production deployment DID include the SuperAdmin reset feature because a new publish was created after those changes and uploaded to the VPS.
+
+But:
+
+The remote repository state must be verified independently.
+
+
+==================================================
+30. .NET SUPPORT WARNING
+==================================================
+
+The application currently targets:
+
+.NET 9
+
+.NET 9 reaches End of Support on:
+
+November 10, 2026
+
+Do NOT perform a framework upgrade in the middle of an unrelated production incident.
+
+However:
+
+A planned migration to .NET 10 LTS should be scheduled.
+
+Recommended process:
+
+branch
+→ upgrade
+→ build
+→ tests
+→ staging
+→ validation
+→ production deployment
+
+
+==================================================
+31. TESTS
+==================================================
+
+Test framework:
+
+xUnit
+
+Target framework:
+
+net9.0
+
+Important last test run after implementing the SuperAdmin password reset:
+
+158 passed
+
+0 failed
+
+0 skipped
+
+Some database tests require a real SQL Server.
+
+Windows development may use LocalDB.
+
+Linux/CI may use:
+
+AL_BARAKA_TEST_SQL_MASTER
+
+Production does NOT use LocalDB.
+
+Production validation rejects LocalDB.
+
+
+==================================================
+32. DO NOT DO THESE THINGS
+==================================================
+
+Do NOT do any of the following without understanding the impact:
+
+- Do NOT delete /var/lib/souq/uploads.
+- Do NOT delete /var/lib/souq/dataprotection.
+- Do NOT delete the production database.
+- Do NOT expose SQL Server port 1433 publicly.
+- Do NOT run the application as root.
+- Do NOT store secrets in Git.
+- Do NOT ask me to paste secrets into chat.
+- Do NOT expose /etc/souq.env.
+- Do NOT randomly enable automatic production migrations.
+- Do NOT casually replace the SQL Server provider.
+- Do NOT execute the application from /root and assume it behaves like the systemd service.
+- Do NOT change Nginx/SSL configuration without understanding the current problem and preserving the existing configuration.
+- Do NOT use chmod 777 as a generic permissions fix.
+- Do NOT delete Data Protection keys.
+- Do NOT run git reset --hard without checking for important uncommitted changes.
+- Do NOT assume remote Git contains every production change.
+- Do NOT treat the current Redis warning as a fatal problem.
+- Do NOT force a VPS upgrade recommendation without actual resource evidence.
+
+
+==================================================
+33. USEFUL TROUBLESHOOTING COMMANDS
+==================================================
+
+Application status:
+
+systemctl status souq --no-pager -l
+
+Recent application logs:
+
+journalctl -u souq --no-pager -n 100
+
+Follow application logs:
+
+journalctl -u souq -f
+
+Nginx status:
+
+systemctl status nginx
+
+Nginx configuration test:
+
+nginx -t
+
+SQL Server status:
+
+systemctl status mssql-server
+
+Memory:
+
+free -h
+
+Disk:
+
+df -h
+
+Top memory-consuming processes:
+
+ps aux --sort=-%mem | head
+
+Listening ports:
+
+ss -lntp
+
+Firewall:
+
+ufw status
+
+Production HTTPS test:
+
+curl -I https://marketalbaraka.com
+
+IMPORTANT:
+
+Direct Kestrel HTTP behavior may differ from the real production HTTPS path because of:
+
+Secure cookies
+
+Antiforgery
+
+Forwarded HTTPS information
+
+Prefer testing the real public HTTPS endpoint when validating production behavior.
+
+
+==================================================
+34. IF THE WEBSITE GOES DOWN
+==================================================
+
+Do NOT randomly reinstall packages or redeploy immediately.
+
+Start by checking:
+
+1.
+
+systemctl status souq --no-pager -l
+
+2.
+
+journalctl -u souq --no-pager -n 100
+
+3.
+
+systemctl status nginx
+
+4.
+
+systemctl status mssql-server
+
+5.
+
+free -h
+
+6.
+
+df -h
+
+7.
+
+ss -lntp
+
+Expected architecture:
+
+Internet
+→ Nginx 80/443
+→ Kestrel 127.0.0.1:5000
+
+SQL Server should also be running locally.
+
+Diagnose the ACTUAL error before making changes.
+
+
+==================================================
+35. IF SUPERADMIN LOGIN STOPS WORKING
+==================================================
+
+Known SuperAdmin email:
+
+superadmin@shopnow.com
+
+The password is intentionally NOT stored in this handoff.
+
+Last verified login:
+
+SUCCESSFUL
+
+Do NOT immediately reseed Identity.
+
+First inspect:
+
+- Application logs
+- Database connectivity
+- User existence
+- Email confirmation state/requirements
+- Account lockout
+- Role membership
+- Identity configuration
+
+The application now contains a controlled one-off SuperAdmin password reset feature.
+
+Use it only intentionally.
+
+NEVER leave:
+
+Operations__ResetSuperAdminPasswordOnly=true
+
+enabled during normal production operation.
+
+
+==================================================
+36. CURRENT IMPORTANT FACT
+==================================================
+
+At the end of the deployment/setup session:
+
+THE WEBSITE WAS LIVE.
+
+HTTPS WORKED.
+
+THE SOUQ SYSTEMD SERVICE WAS ACTIVE.
+
+SQL SERVER WAS RUNNING.
+
+THE DATABASE EXISTED AND WAS ACCESSIBLE.
+
+THE SUPERADMIN ACCOUNT EXISTED.
+
+THE SUPERADMIN PASSWORD RESET COMPLETED SUCCESSFULLY.
+
+THE SUPERADMIN LOGIN WAS MANUALLY TESTED AND WORKED.
+
+THE OLD DEPLOYMENT BACKUP WAS REMOVED AFTER VALIDATION.
+
+THE TEMPORARY DEPLOYMENT ZIP WAS REMOVED.
+
+The next planned phase was:
+
+PRODUCTION SECURITY HARDENING
+
+especially:
+
+SQL credential rotation
+
+SSH hardening
+
+backup configuration
+
+resource tuning
+
+However:
+
+The owner postponed that work until later.
+
+
+==================================================
+37. HOW TO HELP ME FROM THIS POINT
+==================================================
+
+Whenever I give you a new error or request:
+
+1. Read this handoff first.
+
+2. Do NOT restart the server setup from scratch.
+
+3. Ask for or provide only the minimum diagnostic step needed.
+
+4. When working interactively with the VPS, prefer ONE command per step.
+
+5. Prefer ONE-LINE Copy/Paste commands.
+
+6. Never ask me to expose passwords or secrets.
+
+7. Preserve the live production website whenever possible.
+
+8. Before destructive actions, verify current state and backups.
+
+9. Base troubleshooting on logs and actual evidence.
+
+10. Clearly tell me whether a command is read-only or changes production.
+
+11. Remember that:
+   local source,
+   Git remote,
+   and deployed production build
+   may NOT currently be identical.
+
+12. If a new deployment is required:
+   build/test locally first whenever possible.
+
+13. Remember that the current VPS is intentionally Hostinger KVM 1.
+
+14. Do NOT recommend infrastructure changes until the actual problem has been diagnosed.
+
+15. Do NOT assume something is missing just because it is not in this handoff. Inspect the current server/code when necessary.
+
+16. For production incidents, prioritize:
+   diagnosis → minimal fix → validation
+   rather than unrelated refactoring.
+
+
+==================================================
+38. SECURITY RULE FOR THIS HANDOFF
+==================================================
+
+THIS HANDOFF MUST NEVER CONTAIN:
+
+- Root password
+- SQL password
+- SuperAdmin password
+- Full production connection strings containing credentials
+- Private SSH keys
+- API secrets
+- Certificate passwords
+- Student fingerprint secret key
+- SMTP passwords
+- Tokens
+- Any other production secret
+
+If an AI assistant needs to work with a secret:
+
+It should provide a command that allows the owner to enter/set the secret privately on the server.
+
+The secret should NOT be pasted into the conversation.
+
+
+==================================================
+END OF MASTER HANDOFF
+==================================================
+
+
+NEW ISSUE / REQUEST:
+
+[WRITE THE NEW PROBLEM HERE]

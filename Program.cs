@@ -491,6 +491,16 @@ app.MapControllerRoute(
     pattern: "{controller=Home}/{action=Index}/{id?}")
     .WithStaticAssets();
 
+if (app.Configuration.GetValue<bool>("Operations:ResetSuperAdminPasswordOnly"))
+{
+    // One-off processes return before host startup, so run its options validation explicitly.
+    app.Services.GetRequiredService<IStartupValidator>().Validate();
+    using var scope = app.Services.CreateScope();
+    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+    await SuperAdminPasswordReset.ResetAsync(userManager, app.Configuration, app.Logger);
+    return;
+}
+
 var applyMigrationsOnStartup =
     app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup");
 var seedIdentityOnStartup =
