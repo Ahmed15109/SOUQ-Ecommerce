@@ -28,6 +28,8 @@ jobs:
           for i in $(seq 1 30); do
             if docker exec sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$pw" -C -Q "SELECT 1" > /dev/null 2>&1; then
               echo "AL_BARAKA_TEST_SQL_MASTER=Server=localhost,1433;User Id=sa;Password=$pw;Encrypt=true;TrustServerCertificate=true" >> "$GITHUB_ENV"
+              # The smoke tests run the real app in the Testing environment, whose LocalDB default does not exist on Linux.
+              echo "ConnectionStrings__DefaultConnection=Server=localhost,1433;Database=EcommerceDb;User Id=sa;Password=$pw;Encrypt=true;TrustServerCertificate=true" >> "$GITHUB_ENV"
               exit 0
             fi
             sleep 5
@@ -53,14 +55,17 @@ jobs:
       - name: Build
         run: dotnet build EcommerceApp.sln --configuration Release --no-restore
 
+      - name: Restore EF tools
+        run: dotnet tool restore
+
+      - name: Create the test database
+        run: dotnet ef database update --configuration Release --no-build -- --environment Testing
+
       - name: Test
         run: dotnet test EcommerceApp.sln --configuration Release --no-build --no-restore --logger "console;verbosity=normal"
 
       - name: Publish application
         run: dotnet publish EcommerceApp.csproj --configuration Release --no-build --no-restore --output artifacts/publish
-
-      - name: Restore EF tools
-        run: dotnet tool restore
 
       - name: Verify migration snapshot
         env:
