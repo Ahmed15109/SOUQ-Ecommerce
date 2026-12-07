@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # A throwaway SQL Server for the SQL tests. The password is generated for this run only,
       # so the workflow needs no repository secret (secrets are not allowed in service options).
@@ -38,7 +38,7 @@ jobs:
           exit 1
 
       - name: Set up .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
           cache: true
